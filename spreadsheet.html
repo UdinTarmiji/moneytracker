@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Spreadsheet — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div><div class="card au">
+  <div style="font-size:14px;font-weight:900;color:var(--txt);margin-bottom:6px" id="ss-title">📊</div>
+  <div style="font-size:12px;color:var(--txt-m);margin-bottom:14px" id="ss-hint"></div>
+  <div class="drop-zone" style="border:2px dashed var(--border);border-radius:var(--radius);padding:28px;text-align:center;cursor:pointer;background:var(--bg2);transition:all .2s" id="ss-drop" onclick="document.getElementById('ss-file').click()">
+    <div style="font-size:32px;margin-bottom:10px">📊</div>
+    <div style="font-size:13px;font-weight:800;color:var(--txt)" id="ss-drop-label"></div>
+    <div style="font-size:11px;color:var(--txt-m);margin-top:4px">Excel (.xlsx), CSV</div>
+  </div>
+  <input type="file" id="ss-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleSSFile(this)">
+  <div id="ss-result" style="margin-top:14px"></div>
+  <div style="margin-top:14px">
+    <div style="font-size:13px;font-weight:900;color:var(--txt);margin-bottom:8px" id="ss-tmpl-label">⬇</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" id="btn-readable" onclick="downloadTemplate('readable')">📊 Readable Template</button>
+      <button class="btn btn-ghost btn-sm" id="btn-formal" onclick="downloadTemplate('formal')">📋 Formal Template</button>
+    </div>
+  </div>
+</div>
+<div id="mob-nav-mount"></div><div id="footer-mount"></div></div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('spreadsheet');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('spreadsheet');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+document.getElementById('footer-mount').innerHTML=footer();
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const lang=getLang();
+  const isID=lang==='id';
+  document.getElementById('ss-title').textContent='📊 '+(isID?'Import Spreadsheet':'Import Spreadsheet');
+  document.getElementById('ss-hint').textContent=isID?'Upload file Excel atau CSV dari mutasi bank, akan otomatis dikonversi ke format transaksi.':'Upload Excel or CSV from bank statements, automatically converted to transactions.';
+  document.getElementById('ss-drop-label').textContent=isID?'Klik atau drag file di sini':'Click or drag file here';
+  document.getElementById('ss-tmpl-label').textContent='⬇ '+(isID?'Download Template':'Download Template');
+});
+
+async function handleSSFile(input){
+  const file=input.files[0]; if(!file) return;
+  const lang=getLang();
+  if(file.name.endsWith('.csv')){
+    const text=await file.text();
+    const rows=parseCSVImport(text);
+    if(!rows.length){ toast(lang==='id'?'File tidak bisa diproses':'Cannot process file','error'); return; }
+    showImportPreview(rows);
+  } else {
+    // Excel
+    if(typeof XLSX==='undefined'){
+      const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      document.head.appendChild(s);
+      s.onload=()=>processExcel(file);
+    } else processExcel(file);
+  }
+}
+
+async function processExcel(file){
+  const lang=getLang();
+  document.getElementById('ss-result').innerHTML=`<div style="text-align:center;padding:20px"><div class="spin" style="width:24px;height:24px;margin:0 auto 10px"></div><div style="font-size:12px;color:var(--txt-m)">${lang==='id'?'Memproses file...':'Processing file...'}</div></div>`;
+  try{
+    const ab=await file.arrayBuffer();
+    const wb=XLSX.read(ab,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const rawRows=XLSX.utils.sheet_to_json(ws,{header:1}).filter(r=>r.some(c=>c));
+    // Smart parse: use header row to detect columns
+    const result=parseExcelRows(rawRows);
+    if(!result.length){ toast(lang==='id'?'Tidak ada data valid':'No valid data found','error'); document.getElementById('ss-result').innerHTML=''; return; }
+    showImportPreview(result);
+  }catch(e){ document.getElementById('ss-result').innerHTML=`<div style="color:var(--red);padding:12px">❌ ${e.message}</div>`; }
+}
+
+function parseExcelRows(rows){
+  if(!rows.length) return [];
+  // Find header row (first row with recognizable column names)
+  let headerIdx=0;
+  let headers=[];
+  for(let i=0;i<Math.min(5,rows.length);i++){
+    const r=rows[i].map(c=>String(c||'').toLowerCase().trim());
+    if(r.some(c=>['date','tanggal','amount','jumlah','title','keterangan','description','debit','credit','kredit'].includes(c))){
+      headers=r; headerIdx=i; break;
+    }
+  }
+  if(!headers.length){
+    // Try to auto-detect from first row anyway
+    headers=rows[0].map(c=>String(c||'').toLowerCase().trim());
+    headerIdx=0;
+  }
+
+  const results=[];
+  const wallets=getWallets();
+  const defaultWallet=wallets[0]?.id||'cash';
+
+  for(let i=headerIdx+1;i<rows.length;i++){
+    const row=rows[i];
+    const get=(keys)=>{
+      for(const k of keys){
+        const idx=headers.findIndex(h=>h.includes(k));
+        if(idx>=0&&row[idx]!=null&&row[idx]!=='') return String(row[idx]).trim();
+      }
+      return '';
+    };
+
+    // Title
+    const title=get(['title','judul','keterangan','description','ket','nama','name','detail'])||`Row ${i}`;
+
+    // Amount — try debit/kredit/credit first, then amount
+    let amount=0;
+    let type='expense';
+    const debitVal=parseFloat(String(get(['debit'])||'0').replace(/[^0-9.]/g,''))||0;
+    const creditVal=parseFloat(String(get(['credit','kredit'])||'0').replace(/[^0-9.]/g,''))||0;
+    if(debitVal>0){amount=debitVal;type='expense';}
+    else if(creditVal>0){amount=creditVal;type='income';}
+    else{
+      const rawAmt=get(['amount','jumlah','nominal','nilai','total','saldo','balance','sum']);
+      amount=parseFloat(String(rawAmt).replace(/[^0-9.-]/g,''))||0;
+      const rawType=get(['type','tipe','jenis']).toLowerCase();
+      type=rawType.includes('inc')||rawType.includes('masuk')||rawType.includes('kredit')||rawType.includes('credit')?'income':'expense';
+      if(amount<0){amount=Math.abs(amount);type='expense';}
+    }
+    if(!amount) continue;
+
+    // Date
+    let dateStr=get(['date','tanggal','tgl','time','waktu']);
+    let parsed;
+    try{parsed=dateStr?new Date(dateStr):new Date();}catch{parsed=new Date();}
+    if(isNaN(parsed)) parsed=new Date();
+
+    // Category from col or auto-detect
+    const catRaw=get(['category','kategori','cat','kat']);
+    const category=catRaw||autoCategorize(title);
+
+    // Wallet
+    const walletRaw=get(['wallet','dompet','akun','account','bank']).toLowerCase();
+    const matchedWallet=wallets.find(w=>w.name.toLowerCase().includes(walletRaw)||walletRaw.includes(w.name.toLowerCase()));
+    const walletId=matchedWallet?.id||defaultWallet;
+
+    results.push({title,amount,category,type,walletId,date:parsed.toISOString(),note:'Imported from Excel'});
+  }
+  return results;
+}
+
+function showImportPreview(rows){
+  const lang=getLang();
+  document.getElementById('ss-result').innerHTML=`
+    <div style="font-size:13px;font-weight:800;color:var(--txt);margin-bottom:10px">✨ ${rows.length} ${t('rows')} ${t('processed')}</div>
+    <div class="card" style="padding:8px;max-height:240px;overflow-y:auto">
+      ${rows.slice(0,10).map(r=>`<div class="tx-item">
+        <div class="tx-left"><div class="tx-icon ${r.type==='income'?'inc':'exp'}">${catIcon(r.category,r.type)}</div>
+        <div><div class="tx-name">${r.title}</div><div class="tx-cat">${r.category} · ${r.date||''}</div></div></div>
+        <div class="tx-amt ${r.type==='income'?'inc':'exp'}">${r.type==='income'?'+':'−'}${rpFmt(r.amount)}</div>
+      </div>`).join('')}
+      ${rows.length>10?`<div style="text-align:center;padding:8px;font-size:11px;color:var(--txt-m)">... ${rows.length-10} ${lang==='id'?'baris lagi':'more rows'}</div>`:''}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn btn-gold" style="flex:1" onclick="importRows(${JSON.stringify(rows).replace(/"/g,'&quot;')})">✅ ${lang==='id'?'Import Semua':'Import All'}</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('ss-result').innerHTML=''">✕</button>
+    </div>`;
+  window.importRows=(data)=>{
+    if(typeof data==='string') data=JSON.parse(data);
+    data.forEach(r=>addTx({...r, walletId:r.walletId||getWallets()[0]?.id||'cash', date:r.date?new Date(r.date).toISOString():new Date().toISOString()}));
+    document.getElementById('ss-result').innerHTML=`<div class="card au" style="text-align:center;padding:20px;color:var(--green)">✅ ${lang==='id'?`${data.length} transaksi berhasil diimport!`:`${data.length} transactions imported!`}</div>`;
+    toast(`✅ Imported ${data.length}!`,'success');
+  };
+}
+
+function downloadTemplate(format){
+  if(typeof XLSX==='undefined'){
+    const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    document.head.appendChild(s); s.onload=()=>_doTemplate(format);
+  } else _doTemplate(format);
+}
+function _doTemplate(format){
+  const wb=XLSX.utils.book_new();
+  const sampleData=format==='formal'
+    ?[['DATE','TITLE','CATEGORY','TYPE','WALLET','AMOUNT (IDR)'],['2024-01-01','Salary','Salary','income','Bank','5000000'],['2024-01-02','Grocery','Food','expense','Cash','150000']]
+    :[['📅 Date','📝 Title','🏷 Category','↕ Type','💳 Wallet','💰 Amount'],['2024-01-01','Gaji Bulanan','Salary','income','Bank','5000000'],['2024-01-02','Belanja Groceries','Food','expense','Cash','150000']];
+  const ws=XLSX.utils.aoa_to_sheet(sampleData);
+  ws['!cols']=[{wch:14},{wch:28},{wch:14},{wch:10},{wch:14},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,ws,'Template');
+  XLSX.writeFile(wb,`template_${format}.xlsx`);
+  toast('✅ Template downloaded!','success');
+}
+</script></body></html>

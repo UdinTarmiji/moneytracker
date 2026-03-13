@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Search — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div>
+  <div style="margin-bottom:12px" class="au">
+    <input class="search-input" id="s-input" type="text" oninput="doSearch(this.value)" autocomplete="off">
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap" id="s-filters">
+      <button class="tf-btn active" id="sf-all" onclick="setSType('all')">All</button>
+      <button class="tf-btn" id="sf-inc" onclick="setSType('income')">Income</button>
+      <button class="tf-btn" id="sf-exp" onclick="setSType('expense')">Expense</button>
+    </div>
+  </div>
+  <div id="s-results"></div>
+  <div id="mob-nav-mount"></div><div id="footer-mount"></div>
+</div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('search');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('search');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+document.getElementById('footer-mount').innerHTML=footer();
+let sType='all';
+function setSType(t){ sType=t; ['all','inc','exp'].forEach(s=>document.getElementById('sf-'+s).classList.remove('active')); document.getElementById('sf-'+t.replace('income','inc').replace('expense','exp')).classList.add('active'); doSearch(document.getElementById('s-input').value); }
+function doSearch(q){
+  let txs=getTx();
+  if(sType!=='all') txs=txs.filter(t=>t.type===sType);
+  if(q&&q.trim()){ const ql=q.toLowerCase(); txs=txs.filter(t=>t.title.toLowerCase().includes(ql)||t.category.toLowerCase().includes(ql)||(t.note||'').toLowerCase().includes(ql)||rpFmt(t.amount).includes(ql)); }
+  txs=txs.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const lang=getLang();
+  document.getElementById('s-results').innerHTML=txs.length?`<div style="font-size:11px;font-weight:800;color:var(--txt-m);margin-bottom:8px">${txs.length} ${lang==='id'?'hasil':'results'}</div><div class="card" style="padding:8px"><div class="tx-list">${txs.map(tx=>`
+    <div class="tx-item" onclick="showEditTxModal(${tx.id})">
+      <div class="tx-left">
+        <div class="tx-icon ${tx.type==='income'?'inc':'exp'}">${catIcon(tx.category,tx.type)}</div>
+        <div><div class="tx-name">${tx.title}</div><div class="tx-cat">${tx.category} · ${fmtDate(tx.date)} · ${getWalletById(tx.walletId)?.name||''}</div></div>
+      </div>
+      <div class="tx-amt ${tx.type==='income'?'inc':'exp'}">${tx.type==='income'?'+':'−'}${rpFmt(tx.amount)}</div>
+    </div>`).join('')}</div></div>`:`<div class="card" style="text-align:center;padding:24px;color:var(--txt-m)">${lang==='id'?'Tidak ditemukan':'No results'}</div>`;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('s-input').placeholder=t('searchPlaceholder');
+  doSearch('');
+  document.getElementById('s-input').focus();
+});
+</script></body></html>

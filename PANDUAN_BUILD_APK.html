@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Panduan Build APK - MoneyTracker</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:800px;margin:0 auto;padding:32px;background:#f9f9f9;color:#1a1a1a}
+  h1{color:#D4956A;font-size:24px}
+  h2{color:#1a1a1a;font-size:16px;margin-top:28px;border-left:4px solid #D4956A;padding-left:12px}
+  .step{background:#fff;border:1px solid #e0e0e0;border-radius:10px;padding:18px 20px;margin:12px 0}
+  .step-num{display:inline-block;background:#D4956A;color:#fff;width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-weight:900;font-size:13px;margin-right:8px}
+  code{background:#f0f0f0;padding:3px 8px;border-radius:5px;font-family:monospace;font-size:13px}
+  .code-block{background:#1a1a1a;color:#f0f0f0;padding:14px 18px;border-radius:8px;font-family:monospace;font-size:12px;margin:10px 0;white-space:pre-wrap;line-height:1.7}
+  .warn{background:#fff8e6;border:1px solid #f0c040;border-radius:8px;padding:12px 16px;margin:10px 0;font-size:13px}
+  .ok{background:#e6fff0;border:1px solid #40c080;border-radius:8px;padding:12px 16px;margin:10px 0;font-size:13px}
+  .err{background:#fff0f0;border:1px solid #e06060;border-radius:8px;padding:12px 16px;margin:10px 0;font-size:13px}
+  a{color:#D4956A}
+  table{width:100%;border-collapse:collapse;margin:10px 0}
+  th{background:#f0f0f0;padding:8px 12px;text-align:left;font-size:12px}
+  td{padding:8px 12px;border-bottom:1px solid #eee;font-size:12px}
+</style>
+</head>
+<body>
+
+<h1>🤖 Panduan Build APK — MoneyTracker</h1>
+<p style="color:#666;font-size:13px">by @dafiqelhaq · Fix masalah Capacitor & Gradle</p>
+
+<div class="warn">
+  ⚠️ <strong>Jika kamu sudah mengedit file mengikuti saran AI lain (Gemini, ChatGPT, dll)</strong> — reset dulu file-file berikut ke kondisi asal sebelum build.
+</div>
+
+<h2>🔧 File yang SERING Diubah Salah (dan cara resetnya)</h2>
+
+<div class="step">
+  <span class="step-num">!</span> <strong>capacitor.config.ts</strong> — Yang paling sering salah
+  <div class="err">❌ Yang salah (disarankan AI): <code>webDir: 'dist'</code> atau <code>webDir: 'www'</code></div>
+  <div class="ok">✅ Yang benar untuk app HTML murni: <code>webDir: '.'</code></div>
+  <div class="code-block">// capacitor.config.ts yang BENAR:
+const config: CapacitorConfig = {
+  appId: 'com.dafiqelhaq.moneytracker',
+  appName: 'MoneyTracker',
+  webDir: '.',          // ← HARUS titik, bukan 'dist'!
+  bundledWebRuntime: false,
+  ...
+};</div>
+  <p style="font-size:12px;color:#666">App kamu adalah pure HTML — tidak ada build step, tidak ada folder dist. webDir '.' berarti "pakai folder saat ini".</p>
+</div>
+
+<div class="step">
+  <span class="step-num">!</span> <strong>android/app/build.gradle</strong> — Jangan diubah kecuali tahu pasti
+  <div class="warn">⚠️ Kalau sudah diubah dan error, hapus folder <code>android/</code> lalu jalankan <code>npx cap add android</code> lagi</div>
+</div>
+
+<h2>📋 Syarat Wajib Sebelum Build</h2>
+
+<table>
+  <tr><th>Software</th><th>Versi</th><th>Download</th></tr>
+  <tr><td>Node.js</td><td>v18 atau v20 (LTS)</td><td><a href="https://nodejs.org">nodejs.org</a></td></tr>
+  <tr><td>JDK</td><td>17 (Temurin)</td><td><a href="https://adoptium.net">adoptium.net</a></td></tr>
+  <tr><td>Android Studio</td><td>Terbaru</td><td><a href="https://developer.android.com/studio">developer.android.com/studio</a></td></tr>
+</table>
+
+<h2>🔑 Environment Variables (WAJIB)</h2>
+<div class="step">
+  Buka: <strong>System Properties → Advanced → Environment Variables</strong>
+  <div class="code-block">JAVA_HOME  = C:\Program Files\Eclipse Adoptium\jdk-17.x.x-hotspot
+ANDROID_HOME = C:\Users\[nama_kamu]\AppData\Local\Android\Sdk
+
+PATH tambahan:
+  %ANDROID_HOME%\platform-tools
+  %ANDROID_HOME%\tools
+  %JAVA_HOME%\bin</div>
+  <p style="font-size:12px;color:#666">Cara cek ANDROID_HOME: Buka Android Studio → More Actions → SDK Manager → lihat "Android SDK Location" di atas</p>
+</div>
+
+<h2>🚀 Langkah Build APK (dari awal)</h2>
+
+<div class="step"><span class="step-num">1</span> Buka Command Prompt / Terminal di folder moneyapp3</div>
+<div class="step"><span class="step-num">2</span> Install dependencies:
+  <div class="code-block">npm install</div>
+</div>
+<div class="step"><span class="step-num">3</span> Tambah platform Android (skip jika folder android/ sudah ada):
+  <div class="code-block">npx cap add android</div>
+</div>
+<div class="step"><span class="step-num">4</span> Sync file HTML ke Android:
+  <div class="code-block">npx cap sync android</div>
+</div>
+<div class="step"><span class="step-num">5</span> Build APK:
+  <div class="code-block">cd android
+gradlew.bat assembleDebug</div>
+  APK output: <code>android\app\build\outputs\apk\debug\app-debug.apk</code>
+</div>
+
+<h2>❌ Error Umum & Solusinya</h2>
+
+<div class="step">
+  <strong>Error: "Could not find webDir"</strong>
+  <div class="err">webDir yang di-set tidak ada (misal 'dist' tapi folder dist tidak ada)</div>
+  <div class="ok">Fix: Ganti webDir ke <code>'.'</code> di capacitor.config.ts</div>
+</div>
+
+<div class="step">
+  <strong>Error: "JAVA_HOME is not set"</strong>
+  <div class="ok">Fix: Install JDK 17 dari adoptium.net, lalu set JAVA_HOME di Environment Variables</div>
+</div>
+
+<div class="step">
+  <strong>Error: "SDK location not found"</strong>
+  <div class="ok">Fix: Set ANDROID_HOME di Environment Variables ke path Android SDK kamu</div>
+</div>
+
+<div class="step">
+  <strong>Error: Gradle download timeout</strong>
+  <div class="ok">Fix: Coba lagi dengan koneksi internet yang stabil. Gradle perlu download ~100MB pertama kali.</div>
+</div>
+
+<div class="step">
+  <strong>Error setelah edit file mengikuti saran AI</strong>
+  <div class="ok">Fix: Hapus folder <code>android/</code>, reset <code>capacitor.config.ts</code> ke webDir: '.', lalu mulai dari langkah 3</div>
+</div>
+
+<h2>✅ Cara Termudah</h2>
+<div class="ok">
+  Cukup klik 2x file <strong>BUILD_APK.bat</strong> — sudah otomatis fix capacitor.config.ts, npm install, sync, dan build APK. APK akan dicopy ke Desktop kamu otomatis jika build berhasil.
+</div>
+
+<footer style="margin-top:40px;padding-top:16px;border-top:1px solid #ddd;font-size:11px;color:#aaa;text-align:center">
+  MoneyTracker v2.0 · by @dafiqelhaq · dafiqelhaq11@gmail.com
+</footer>
+</body>
+</html>

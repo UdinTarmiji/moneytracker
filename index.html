@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a1a1a">
+<title>MoneyTracker</title>
+<link rel="stylesheet" href="style.css">
+<script src="core.js"></script>
+<style>
+*{box-sizing:border-box}
+.login-wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:var(--bg)}
+.login-box{width:100%;max-width:420px}
+.login-logo{font-family:var(--font-display);font-size:clamp(28px,8vw,42px);letter-spacing:4px;text-align:center;margin-bottom:4px;line-height:1.1}
+.login-logo .gold{color:var(--gold)}
+.login-logo .white{color:var(--txt)}
+.login-sub{text-align:center;font-size:11px;font-family:var(--font-mono);color:var(--txt-m);margin-bottom:28px;letter-spacing:1px}
+.lang-row{display:flex;justify-content:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.theme-row{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:20px;font-size:12px;font-weight:700;color:var(--txt-m)}
+/* USER GRID — responsive, always wraps */
+.user-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:12px;margin-bottom:20px}
+.user-tile{background:var(--bg2);border:2px solid var(--border);border-radius:var(--radius);padding:14px 8px;text-align:center;cursor:pointer;transition:all .2s;-webkit-tap-highlight-color:transparent}
+.user-tile:active{transform:scale(.97);border-color:var(--gold)}
+.user-tile-avatar{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:20px;font-weight:900;color:#fff;margin:0 auto 8px;overflow:hidden;flex-shrink:0}
+.user-tile-name{font-size:12px;font-weight:800;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-tile-type{font-size:10px;color:var(--txt-m);margin-top:2px}
+.add-tile{background:var(--bg2);border:2px dashed var(--border);border-radius:var(--radius);padding:14px 8px;text-align:center;cursor:pointer;transition:all .2s;-webkit-tap-highlight-color:transparent}
+.add-tile:active{border-color:var(--gold)}
+.add-tile-icon{font-size:24px;margin-bottom:6px;color:var(--txt-m)}
+.add-tile-label{font-size:11px;font-weight:800;color:var(--txt-m)}
+.new-user-form{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-top:8px;display:none}
+.new-user-form.show{display:block;animation:fadeUp .3s ease}
+.user-type-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.ut-card{border:2px solid var(--border);border-radius:var(--radius-sm);padding:12px;text-align:center;cursor:pointer;transition:all .18s;background:var(--bg2)}
+.ut-card:active,.ut-card.sel{border-color:var(--gold);background:rgba(212,149,106,.1)}
+.ut-icon{font-size:24px;margin-bottom:4px}
+.ut-title{font-size:12px;font-weight:800;color:var(--txt)}
+.ut-desc{font-size:10px;color:var(--txt-m);margin-top:2px;line-height:1.4}
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-box">
+    <div class="login-logo">
+      <span class="gold">MONEY</span><span class="white"> TRACKER</span>
+    </div>
+    <div class="login-sub">by @dafiqelhaq · v2.0</div>
+    <div class="lang-row">
+      <button class="lang-btn" onclick="setLang('id')" id="lbtn-id">🇮🇩 Bahasa ID</button>
+      <button class="lang-btn" onclick="setLang('en')" id="lbtn-en">🇬🇧 English</button>
+    </div>
+    <div class="theme-row">
+      <span id="theme-lbl">Dark Mode</span>
+      <button class="theme-toggle dark" id="main-theme-toggle" onclick="toggleThemeLogin()">
+        <div class="theme-knob">🌙</div>
+      </button>
+    </div>
+    <div class="user-grid" id="user-grid"></div>
+    <div class="new-user-form" id="new-user-form">
+      <div style="font-size:14px;font-weight:900;color:var(--txt);margin-bottom:14px" id="nuf-title"></div>
+      <div class="user-type-row">
+        <div class="ut-card sel" id="ut-personal" onclick="selType('personal')">
+          <div class="ut-icon">👤</div>
+          <div class="ut-title" id="ut-p-title">Personal</div>
+          <div class="ut-desc" id="ut-p-desc">Penggunaan pribadi</div>
+        </div>
+        <div class="ut-card" id="ut-formal" onclick="selType('formal')">
+          <div class="ut-icon">🏢</div>
+          <div class="ut-title" id="ut-f-title">Formal</div>
+          <div class="ut-desc" id="ut-f-desc">Info lembaga</div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-uname"></label>
+        <input class="field-input" id="new-username" type="text" maxlength="20" autocomplete="off">
+      </div>
+      <div id="formal-fields" style="display:none">
+        <div class="field-group"><label class="field-label" id="lbl-orgname"></label><input class="field-input" id="org-name" type="text"></div>
+        <div class="field-group"><label class="field-label" id="lbl-orgemail"></label><input class="field-input" id="org-email" type="email"></div>
+        <div class="field-group"><label class="field-label" id="lbl-orgaddress"></label><input class="field-input" id="org-address" type="text"></div>
+        <div class="field-group"><label class="field-label" id="lbl-orgcontact"></label><input class="field-input" id="org-contact" type="text"></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <button class="btn btn-gold" style="flex:1" onclick="createUserFlow()" id="btn-create"></button>
+        <button class="btn btn-ghost" onclick="hideForm()" id="btn-cancel"></button>
+      </div>
+    </div>
+    <div class="app-footer" style="text-align:center;margin-top:20px">MoneyTracker v2.0 · by @dafiqelhaq</div>
+  </div>
+</div>
+<script>
+let selUserType='personal';
+
+function applyLangHighlight(){
+  const lang=getLang();
+  document.getElementById('lbtn-id').style.borderColor=lang==='id'?'var(--gold)':'var(--border)';
+  document.getElementById('lbtn-en').style.borderColor=lang==='en'?'var(--gold)':'var(--border)';
+}
+
+function toggleThemeLogin(){
+  const next=getTheme()==='dark'?'light':'dark';
+  setTheme(next);
+  const btn=document.getElementById('main-theme-toggle');
+  const knob=btn?.querySelector('.theme-knob');
+  const lbl=document.getElementById('theme-lbl');
+  if(btn) btn.className='theme-toggle '+(next==='light'?'light':'dark');
+  if(knob) knob.textContent=next==='light'?'☀️':'🌙';
+  if(lbl) lbl.textContent=next==='light'?'Light Mode':'Dark Mode';
+}
+
+function selType(type){
+  selUserType=type;
+  document.getElementById('ut-personal').classList.toggle('sel',type==='personal');
+  document.getElementById('ut-formal').classList.toggle('sel',type==='formal');
+  document.getElementById('formal-fields').style.display=type==='formal'?'block':'none';
+}
+
+function renderUsers(){
+  const rawUsers=getUsers();
+  const lang=getLang();
+  const users=rawUsers.map(u=>typeof u==='string'
+    ?{username:u,userType:'personal',avatar:u[0]?.toUpperCase()||'?',photo:null}:u);
+  const grid=document.getElementById('user-grid');
+  grid.innerHTML=users.map(u=>`
+    <div class="user-tile" onclick="loginUser('${u.username}')">
+      <div class="user-tile-avatar" style="background:${u.userType==='formal'?'var(--blue)':'var(--gold)'}">
+        ${u.photo
+          ?`<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+          :(u.avatar||(u.username?u.username[0].toUpperCase():'?'))
+        }
+      </div>
+      <div class="user-tile-name">${u.username}</div>
+      <div class="user-tile-type">${u.userType==='formal'?'🏢 Formal':'👤 Personal'}</div>
+    </div>`).join('')
+    +`<div class="add-tile" onclick="showForm()">
+      <div class="add-tile-icon">＋</div>
+      <div class="add-tile-label" id="lbl-add">${t('addUser')}</div>
+    </div>`;
+  // i18n
+  const ut_p=document.getElementById('ut-p-title');
+  const ut_f=document.getElementById('ut-f-title');
+  const ut_pd=document.getElementById('ut-p-desc');
+  const ut_fd=document.getElementById('ut-f-desc');
+  if(ut_p) ut_p.textContent=t('personal');
+  if(ut_f) ut_f.textContent=t('formal');
+  if(ut_pd) ut_pd.textContent=lang==='id'?'Untuk penggunaan pribadi':'For personal use';
+  if(ut_fd) ut_fd.textContent=lang==='id'?'Tambahkan info lembaga':'Include org info';
+}
+
+function showForm(){
+  const lang=getLang();
+  const form=document.getElementById('new-user-form');
+  form.classList.add('show');
+  document.getElementById('nuf-title').textContent=t('addUser');
+  document.getElementById('lbl-uname').textContent=t('enterUsername');
+  document.getElementById('lbl-orgname').textContent=t('orgName')||'Nama Lembaga';
+  document.getElementById('lbl-orgemail').textContent=t('orgEmail')||'Email';
+  document.getElementById('lbl-orgaddress').textContent=t('orgAddress')||'Alamat';
+  document.getElementById('lbl-orgcontact').textContent=t('orgContact')||'Kontak';
+  document.getElementById('btn-create').textContent=t('create');
+  document.getElementById('btn-cancel').textContent=t('cancel');
+  document.getElementById('new-username').focus();
+  // Scroll to form
+  setTimeout(()=>form.scrollIntoView({behavior:'smooth',block:'center'}),100);
+}
+
+function hideForm(){
+  document.getElementById('new-user-form').classList.remove('show');
+  document.getElementById('new-username').value='';
+  document.getElementById('org-name').value='';
+  document.getElementById('org-email').value='';
+  document.getElementById('org-address').value='';
+  document.getElementById('org-contact').value='';
+  selType('personal');
+}
+
+function createUserFlow(){
+  const username=document.getElementById('new-username').value.trim();
+  if(!username){ toast(getLang()==='id'?'Masukkan nama!':'Enter a name!','error'); return; }
+  if(!createUser(username, selUserType)){
+    toast(getLang()==='id'?'Nama sudah ada!':'Name already exists!','error'); return;
+  }
+  if(selUserType==='formal'){
+    const users=getUsers();
+    const u=users.find(x=>x.username===username);
+    if(u){
+      u.orgName=document.getElementById('org-name').value.trim();
+      u.orgEmail=document.getElementById('org-email').value.trim();
+      u.orgAddress=document.getElementById('org-address').value.trim();
+      u.orgContact=document.getElementById('org-contact').value.trim();
+      saveUsers(users);
+    }
+  }
+  loginUser(username);
+}
+
+function loginUser(username){
+  setActiveUser(username);
+  requirePIN(()=>{ location.href='dashboard.html'; });
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  applyTheme(getTheme());
+  const th=getTheme();
+  const btn=document.getElementById('main-theme-toggle');
+  const knob=btn?.querySelector('.theme-knob');
+  const lbl=document.getElementById('theme-lbl');
+  if(btn) btn.className='theme-toggle '+(th==='light'?'light':'dark');
+  if(knob) knob.textContent=th==='light'?'☀️':'🌙';
+  if(lbl) lbl.textContent=th==='light'?'Light Mode':'Dark Mode';
+  applyLangHighlight();
+  renderUsers();
+  showDisclaimer();
+});
+</script>
+</body>
+</html>

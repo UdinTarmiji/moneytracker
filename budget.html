@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Budget — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div><div id="page-content"></div><div id="mob-nav-mount"></div></div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('budget');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('budget',true,'dashboard.html');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+function renderPage(){
+  const lang=getLang(); const budgets=getBudgets(); const cats=getCats();
+  const txs=filterTxByTime(getTx(),'month');
+  const total=Object.values(budgets).reduce((s,v)=>s+(v||0),0);
+  const spent=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  document.getElementById('page-content').innerHTML=`
+    <div class="two-col au"><div class="stat-card"><div class="stat-label">${lang==='id'?'Total Anggaran':'Total Budget'}</div><div class="stat-val gold" style="font-size:16px">${rpFmt(total)}</div></div>
+    <div class="stat-card"><div class="stat-label">${lang==='id'?'Total Terpakai':'Total Spent'}</div><div class="stat-val ${spent>total?'red':'green'}" style="font-size:16px">${rpFmt(spent)}</div></div></div>
+    <button class="btn btn-gold btn-sm" onclick="showAddBudget()" style="margin-bottom:14px">＋ ${t('setBudget')}</button>
+    <div id="budget-list"></div>${footer()}`;
+  renderBudgetList(txs, budgets, cats);
+}
+function renderBudgetList(txs, budgets, cats){
+  const items=cats.map(cat=>{
+    const limit=budgets[cat]||0; if(!limit) return '';
+    const spent=txs.filter(t=>t.type==='expense'&&t.category===cat).reduce((s,t)=>s+t.amount,0);
+    const pct=Math.min(Math.round(spent/limit*100),100);
+    const color=pct>=90?'var(--red)':pct>=70?'#f59e0b':'var(--green)';
+    return `<div class="budget-item">
+      <div class="budget-header"><span class="budget-cat">${catIcon(cat,'expense')} ${cat}</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="budget-amounts">${rpFmt(spent)} / ${rpFmt(limit)}</span>
+          <button style="background:none;border:none;cursor:pointer;color:var(--txt-m);font-size:14px" onclick="deleteBudget('${cat}')">🗑</button>
+        </div>
+      </div>
+      <div class="budget-bar-bg"><div class="budget-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="budget-pct" style="color:${color}">${pct}% ${getLang()==='id'?'terpakai':'used'}</div>
+    </div>`;
+  }).filter(Boolean).join('');
+  document.getElementById('budget-list').innerHTML=items||`<div class="card" style="text-align:center;padding:20px;color:var(--txt-m)">${getLang()==='id'?'Belum ada anggaran. Tambahkan di atas.':'No budgets yet. Add one above.'}</div>`;
+}
+function showAddBudget(){
+  const cats=getCats(); const budgets=getBudgets(); const lang=getLang();
+  showModal(`<div style="font-size:16px;font-weight:900;color:var(--txt);margin-bottom:16px">🎯 ${t('setBudget')}</div>
+    <div class="field-group"><label class="field-label">${t('category')}</label>
+      <select class="field-input" id="b-cat">${cats.map(c=>`<option value="${c}">${catIcon(c,'expense')} ${c}</option>`).join('')}</select></div>
+    <div class="field-group"><label class="field-label">${t('budgetLimit')}</label>
+      <input class="field-input" id="b-limit" type="tel" oninput="rpInput(this)" inputmode="numeric" placeholder="0"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-gold" style="flex:1" onclick="saveBudget()">✅ ${lang==='id'?'Simpan':'Save'}</button>
+      <button class="btn btn-ghost" onclick="closeModal()">${t('cancel')}</button>
+    </div>`);
+  window.saveBudget=()=>{
+    const cat=document.getElementById('b-cat').value;
+    const limit=rpParse(document.getElementById('b-limit').value);
+    if(!limit){ toast(t('amountReq'),'error'); return; }
+    const b=getBudgets(); b[cat]=limit; saveBudgets(b);
+    closeModal(); toast('✅ Budget set!','success'); renderPage();
+  };
+}
+function deleteBudget(cat){ const b=getBudgets(); delete b[cat]; saveBudgets(b); renderPage(); }
+document.addEventListener('DOMContentLoaded',renderPage);
+</script></body></html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="theme-color" content="#1a1a1a"><title>Dashboard — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.hero-card{border-radius:var(--radius);padding:24px;margin-bottom:14px;position:relative;overflow:hidden;background:linear-gradient(135deg,#1e2a1a,#2a3a1e)}
+[data-theme="light"] .hero-card{background:linear-gradient(135deg,#d4eed4,#e8f4e8)}
+.hero-card::before{content:'';position:absolute;top:-30px;right:-30px;width:120px;height:120px;border-radius:50%;background:rgba(95,186,125,.1)}
+.hero-bal-label{font-size:11px;font-weight:800;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+[data-theme="light"] .hero-bal-label{color:rgba(0,0,0,.5)}
+.hero-bal{font-family:var(--font-display);font-size:32px;color:#fff;letter-spacing:.5px}
+[data-theme="light"] .hero-bal{color:#1a1a1a}
+.hero-row{display:flex;gap:10px;margin-top:16px}
+.hero-mini{flex:1;background:rgba(255,255,255,.08);border-radius:10px;padding:10px 12px}
+[data-theme="light"] .hero-mini{background:rgba(0,0,0,.06)}
+.hero-mini-label{font-size:9px;font-weight:800;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.6px}
+[data-theme="light"] .hero-mini-label{color:rgba(0,0,0,.4)}
+.hero-mini-val{font-family:var(--font-mono);font-size:13px;font-weight:700;margin-top:3px}
+.quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.quick-btn{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 8px;text-align:center;text-decoration:none;transition:all .18s;display:flex;flex-direction:column;align-items:center;gap:5px}
+.quick-btn:hover{border-color:var(--gold);background:var(--gold-faint);transform:translateY(-2px)}
+.quick-icon{font-size:22px}
+.quick-label{font-size:10px;font-weight:800;color:var(--txt-m)}
+.more-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.more-btn{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 8px;text-align:center;text-decoration:none;transition:all .18s;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.more-btn:hover{border-color:var(--gold);background:var(--gold-faint)}
+.more-icon{font-size:18px}
+.more-label{font-size:10px;font-weight:800;color:var(--txt-m);line-height:1.2}
+.more-badge{position:absolute;top:6px;right:6px;background:var(--red);color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:50px;min-width:16px;text-align:center}
+.bill-alert{background:rgba(224,112,112,.1);border:1px solid rgba(224,112,112,.3);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+.bill-alert-icon{font-size:20px;flex-shrink:0}
+.bill-alert-text{font-size:12px;font-weight:700;color:var(--txt);line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div id="page-content"></div>
+    <div id="mob-nav-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('dashboard');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('dashboard');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+
+function renderPage(){
+  const lang=getLang();
+  const txs=getTx();
+  const wallets=getWallets();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const bal=getTotalBalance();
+  const bills=getBillReminders();
+  const debts=getDebts().filter(d=>!d.paid);
+
+  let billHtml='';
+  if(bills.length){
+    billHtml=`<div class="bill-alert au">
+      <div class="bill-alert-icon">⏰</div>
+      <div class="bill-alert-text">${lang==='id'?`${bills.length} tagihan jatuh tempo dalam 3 hari: <strong>${bills.map(b=>b.title).join(', ')}</strong>`:`${bills.length} bill(s) due in 3 days: <strong>${bills.map(b=>b.title).join(', ')}</strong>`}</div>
+    </div>`;
+  }
+
+  const recent=txs.sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
+
+  document.getElementById('page-content').innerHTML=`
+    ${billHtml}
+    <!-- HERO BALANCE -->
+    <div class="hero-card au">
+      <div class="hero-bal-label">${t('balance')}</div>
+      <div class="hero-bal">${rpFmt(bal)}</div>
+      <div class="hero-row">
+        <div class="hero-mini"><div class="hero-mini-label">${t('totalIncome')}</div><div class="hero-mini-val" style="color:var(--green)">${rpFmt(inc)}</div></div>
+        <div class="hero-mini"><div class="hero-mini-label">${t('totalExpense')}</div><div class="hero-mini-val" style="color:var(--red)">${rpFmt(exp)}</div></div>
+      </div>
+    </div>
+
+    <!-- WALLET SCROLL -->
+    <div class="section-header au2"><div class="section-label">${t('wallet')}</div><a href="wallet.html" style="font-size:11px;font-weight:800;color:var(--gold);text-decoration:none">Manage →</a></div>
+    <div class="wallet-scroll au2" id="wallet-scroll"></div>
+
+    <!-- QUICK ACTIONS -->
+    <div class="section-label au3" style="margin-bottom:10px;margin-top:16px">${lang==='id'?'Aksi Cepat':'Quick Actions'}</div>
+    <div class="quick-grid au3">
+      <a class="quick-btn" href="input.html"><div class="quick-icon">✏️</div><div class="quick-label">${t('input')}</div></a>
+      <a class="quick-btn" href="scan.html"><div class="quick-icon">📷</div><div class="quick-label">${t('scan')}</div></a>
+      <a class="quick-btn" href="statistics.html"><div class="quick-icon">📈</div><div class="quick-label">${t('statistics')}</div></a>
+      <a class="quick-btn" href="coach.html"><div class="quick-icon">🤖</div><div class="quick-label">${t('coach')}</div></a>
+    </div>
+
+    <!-- MORE FEATURES -->
+    <div class="section-label au4" style="margin-bottom:10px">${lang==='id'?'Fitur Lainnya':'More Features'}</div>
+    <div class="more-grid au4">
+      <a class="more-btn" href="wallet.html"><div class="more-icon">💳</div><div class="more-label">${t('wallet')}</div></a>
+      <a class="more-btn" href="budget.html"><div class="more-icon">🎯</div><div class="more-label">${t('budget')}</div></a>
+      <a class="more-btn" href="debt.html">
+        <div class="more-icon">💸</div><div class="more-label">${t('debt')}</div>
+        ${debts.length?`<div class="more-badge">${debts.length}</div>`:''}
+      </a>
+      <a class="more-btn" href="recurring.html">
+        <div class="more-icon">🔄</div><div class="more-label">${t('recurring')}</div>
+        ${bills.length?`<div class="more-badge">${bills.length}</div>`:''}
+      </a>
+      <a class="more-btn" href="report.html"><div class="more-icon">📄</div><div class="more-label">${t('report')}</div></a>
+      <a class="more-btn" href="journal.html"><div class="more-icon">📒</div><div class="more-label">${t('journal')}</div></a>
+      <a class="more-btn" href="spreadsheet.html"><div class="more-icon">📊</div><div class="more-label">${t('spreadsheet')}</div></a>
+      <a class="more-btn" href="search.html"><div class="more-icon">🔍</div><div class="more-label">${t('search')}</div></a>
+    </div>
+
+    <!-- NET WORTH -->
+    <div style="margin-bottom:14px">
+      ${(()=>{const nw=getNetWorth();return`<div class="networth-hero au">
+        <div class="networth-label">${t('netWorth')}</div>
+        <div class="networth-val">${rpFmt(nw.net)}</div>
+        <div class="networth-sub">${t('totalAssets')}: ${rpFmt(nw.assets)} · ${t('totalDebt')}: ${rpFmt(nw.debt)}</div>
+      </div>`})()}
+    </div>
+
+    <!-- BAR CHART -->
+    <div class="chart-card au">
+      <div class="chart-title">${t('monthlyOverview')}</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>${t('income')}</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>${t('expense')}</div>
+      </div>
+      <div class="bar-chart" id="bar-chart"></div>
+    </div>
+
+    <!-- SMART SUMMARY -->
+    <div class="ai-card au" id="ai-analysis-card">
+      <div class="ai-badge">💡 Smart Summary</div>
+      <div class="ai-text" id="ai-analysis-text"></div>
+    </div>
+
+    <!-- RECENT TX -->
+    <div class="dark-card au">
+      <div class="section-header" style="margin-bottom:12px">
+        <div class="chart-title" style="margin:0">${t('recentTx')}</div>
+        <a href="search.html" style="font-size:11px;font-weight:800;color:var(--gold);text-decoration:none">${lang==='id'?'Lihat semua →':'See all →'}</a>
+      </div>
+      <div class="tx-list" id="recent-tx"></div>
+    </div>
+    ${footer()}`;
+
+  // Render wallets
+  document.getElementById('wallet-scroll').innerHTML=wallets.map((w,i)=>`
+    <div class="wallet-card" style="background:${w.gradient||w.color}">
+      <div class="wallet-card-icon">${w.icon}</div>
+      <div class="wallet-card-name">${w.name}</div>
+      <div class="wallet-card-bal">${rpFmt(getWalletBalance(w.id))}</div>
+    </div>`).join('')
+    +`<div class="wallet-add-card" onclick="location.href='wallet.html'"><div style="font-size:24px;color:var(--txt-m)">＋</div><div style="font-size:11px;font-weight:800;color:var(--txt-m)">${t('addWallet')}</div></div>`;
+
+  // Bar chart
+  buildBarChart('bar-chart', txs);
+
+  // Recent tx
+  const txEl=document.getElementById('recent-tx');
+  if(!recent.length){ txEl.innerHTML=`<div style="text-align:center;padding:20px;color:var(--txt-m);font-size:13px">${t('noTx')}</div>`; }
+  else txEl.innerHTML=recent.map(tx=>`
+    <div class="tx-item" onclick="showEditTxModal(${tx.id})">
+      <div class="tx-left">
+        <div class="tx-icon ${tx.type==='income'?'inc':'exp'}">${catIcon(tx.category,tx.type)}</div>
+        <div>
+          <div class="tx-name">${tx.title}</div>
+          <div class="tx-cat">${tx.category} · <span class="tx-date">${fmtDate(tx.date)}</span></div>
+        </div>
+      </div>
+      <div class="tx-amt ${tx.type==='income'?'inc':'exp'}">${tx.type==='income'?'+':'−'}${rpFmt(tx.amount)}</div>
+    </div>`).join('');
+
+  // Smart local summary
+  const summaryEl=document.getElementById('ai-analysis-text');
+  if(summaryEl){
+    const saveRate=inc>0?Math.round(((inc-exp)/inc)*100):0;
+    const topCats={};
+    txs.filter(t=>t.type==='expense').forEach(t=>{topCats[t.category]=(topCats[t.category]||0)+t.amount;});
+    const top=Object.entries(topCats).sort((a,b)=>b[1]-a[1])[0];
+    const lines=[];
+    if(inc>0) lines.push(lang==='id'?`Tingkat tabungan bulan ini: ${saveRate}%${saveRate>=20?' 🎉 Bagus!':saveRate>=0?' — coba tingkatkan ke 20%+':' ⚠️ Pengeluaran melebihi pemasukan'}`:`This month savings rate: ${saveRate}%${saveRate>=20?' 🎉 Great!':saveRate>=0?' — try to reach 20%+':' ⚠️ Spending exceeds income'}`);
+    if(top) lines.push(lang==='id'?`Pengeluaran terbesar: ${top[0]} (${rpFmt(top[1])})`:`Biggest expense: ${top[0]} (${rpFmt(top[1])})`);
+    if(!txs.length) lines.push(lang==='id'?'Belum ada transaksi bulan ini. Mulai catat sekarang!':'No transactions this month yet. Start recording now!');
+    summaryEl.textContent=lines.join('  ·  ')||'—';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', renderPage);
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>About — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div>
+  <div class="card au" style="text-align:center;padding:28px">
+    <div style="font-family:var(--font-display);font-size:28px;letter-spacing:3px;margin-bottom:4px"><span style="color:var(--gold)">MONEY</span> TRACKER</div>
+    <div style="font-family:var(--font-mono);font-size:11px;color:var(--txt-m);margin-bottom:20px">v2.0.1 · by @dafiqelhaq</div>
+    <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold-d));margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:28px">💰</div>
+    <div style="font-size:13px;color:var(--txt-m);line-height:1.8;max-width:360px;margin:0 auto 20px" id="about-desc"></div>
+  </div>
+  <div class="card au2">
+    <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px" id="contact-label"></div>
+    <a class="contact-item" href="https://instagram.com/dafiqelhaq" target="_blank">
+      <div class="contact-icon" style="background:rgba(212,149,106,.15)">📱</div>
+      <div><div class="contact-label">Instagram</div><div class="contact-val">@dafiqelhaq</div></div>
+    </a>
+    <a class="contact-item" href="https://wa.me/qr/K2GSBMLYUMZ6F1" target="_blank">
+      <div class="contact-icon" style="background:rgba(95,186,125,.15)">💬</div>
+      <div><div class="contact-label">WhatsApp</div><div class="contact-val">wa.me/qr/K2GSBMLYUMZ6F1</div></div>
+    </a>
+    <a class="contact-item" href="mailto:dafiqelhaq11@gmail.com">
+      <div class="contact-icon" style="background:rgba(106,173,212,.15)">📧</div>
+      <div><div class="contact-label">Email</div><div class="contact-val">dafiqelhaq11@gmail.com</div></div>
+    </a>
+    <a class="contact-item" href="https://saweria.co/dafiqelhaq" target="_blank">
+      <div class="contact-icon" style="background:rgba(212,201,106,.15)">☕</div>
+      <div><div class="contact-label" id="support-label"></div><div class="contact-val">saweria.co/dafiqelhaq</div></div>
+    </a>
+  </div>
+  <div class="card au3">
+    <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">Tech Stack</div>
+    <div style="font-size:12px;color:var(--txt-m);line-height:2">
+      🌐 HTML5 · CSS3 · Vanilla JS<br>
+      🧠 Rule-based Smart Analysis<br>
+      💾 LocalStorage (offline-first)<br>
+      📊 SheetJS (Excel export)<br>
+      🖼 html2canvas (PNG export)<br>
+      ⚡ No frameworks — pure web
+    </div>
+  </div>
+  <div id="mob-nav-mount"></div>
+  <div style="text-align:center;padding:16px 0">
+    <div style="font-family:var(--font-mono);font-size:10px;color:var(--txt-l)">Made with ❤️ by @dafiqelhaq · MoneyTracker v2.0.1</div>
+    <div style="font-size:10px;color:var(--txt-l);margin-top:4px">© 2024 — Free to use, forever.</div>
+  </div>
+</div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('about');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('about');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('settings');
+document.addEventListener('DOMContentLoaded',()=>{
+  const lang=getLang();
+  document.getElementById('about-desc').textContent=lang==='id'?'Aplikasi pencatatan keuangan pribadi yang sederhana, cerdas, dan gratis. Semua data tersimpan di perangkatmu — tanpa server, tanpa cloud, 100% privat.':'A simple, smart, and free personal finance app. All data stored on your device — no server, no cloud, 100% private.';
+  document.getElementById('contact-label').textContent=t('contactMe');
+  document.getElementById('support-label').textContent=t('support');
+});
+</script></body></html>

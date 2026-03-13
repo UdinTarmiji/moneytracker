@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Finance Tips — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.tip-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;margin-bottom:10px;animation:fadeUp .3s ease}
+.tip-icon{font-size:24px;flex-shrink:0}
+.tip-title{font-size:13px;font-weight:900;color:var(--txt);margin-bottom:3px}
+.tip-desc{font-size:12px;color:var(--txt-m);line-height:1.6}
+.tip-tag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:800;margin-top:8px}
+.tip-tag.warn{background:rgba(224,112,112,.15);color:var(--red)}
+.tip-tag.good{background:rgba(95,186,125,.15);color:var(--green)}
+.tip-tag.info{background:rgba(212,149,106,.15);color:var(--gold)}
+.summary-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.summary-pill{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:10px 14px;flex:1;min-width:100px;text-align:center}
+.summary-pill .val{font-size:15px;font-weight:900;font-family:var(--font-mono)}
+.summary-pill .lbl{font-size:10px;color:var(--txt-m);margin-top:2px}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div id="page-content"></div>
+    <div id="mob-nav-mount"></div>
+    <div id="footer-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('coach');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('coach');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('coach');
+document.getElementById('footer-mount').innerHTML=footer();
+
+function renderPage(){
+  const lang=getLang();
+  const isID=lang==='id';
+  const allTxs=getTx();
+  const now=new Date();
+
+  // This month transactions
+  const monthTxs=allTxs.filter(t=>{const d=new Date(t.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  const lastMonthTxs=allTxs.filter(t=>{const d=new Date(t.date);const lm=new Date(now.getFullYear(),now.getMonth()-1,1);return d.getMonth()===lm.getMonth()&&d.getFullYear()===lm.getFullYear();});
+
+  const inc=monthTxs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=monthTxs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const lastInc=lastMonthTxs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const lastExp=lastMonthTxs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const saved=inc-exp;
+  const saveRate=inc>0?Math.round((saved/inc)*100):0;
+
+  // Category spending
+  const cats={};
+  monthTxs.filter(t=>t.type==='expense').forEach(t=>{cats[t.category]=(cats[t.category]||0)+t.amount;});
+  const topCats=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const topCat=topCats[0];
+
+  // Budgets — getBudgets() returns {category: limit} object
+  const budgetsObj=getBudgets();
+  const overBudget=Object.entries(budgetsObj).filter(([cat,limit])=>(cats[cat]||0)>limit).map(([category,limit])=>({category,limit}));
+
+  // Debts
+  const debts=getDebts().filter(d=>!d.paid);
+
+  // Recurring upcoming
+  const recurring=getRecurring().filter(r=>r.active);
+
+  // Daily avg spend this month
+  const daysGone=now.getDate();
+  const dailyAvg=daysGone>0?Math.round(exp/daysGone):0;
+  const daysLeft=new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-daysGone;
+  const projectedSpend=exp+(dailyAvg*daysLeft);
+
+  // Build tips
+  const tips=[];
+
+  // Tip 1: Savings rate
+  if(saveRate>=20) tips.push({icon:'🎉',tag:'good',tagLabel:isID?'Bagus!':'Great!',title:isID?`Tabungan ${saveRate}% bulan ini`:`${saveRate}% savings rate this month`,desc:isID?`Kamu berhasil menabung ${rpFmt(saved)} bulan ini. Pertahankan! Target ideal tabungan adalah 20% dari pemasukan.`:`You saved ${rpFmt(saved)} this month. Keep it up! The ideal savings target is 20% of income.`});
+  else if(inc>0) tips.push({icon:'⚠️',tag:'warn',tagLabel:isID?'Perhatian':'Watch out',title:isID?`Tabungan hanya ${saveRate}% bulan ini`:`Only ${saveRate}% saved this month`,desc:isID?`Kamu mengeluarkan ${rpFmt(exp)} dari pemasukan ${rpFmt(inc)}. Usahakan hemat minimal 20% dari pemasukan.`:`You spent ${rpFmt(exp)} out of ${rpFmt(inc)} income. Try to save at least 20% of your income.`});
+  else tips.push({icon:'💰',tag:'info',tagLabel:isID?'Info':'Info',title:isID?'Belum ada pemasukan bulan ini':'No income recorded this month',desc:isID?'Tambahkan transaksi pemasukan untuk melihat analisis keuanganmu.':'Add income transactions to see your financial analysis.'});
+
+  // Tip 2: Top spending category
+  if(topCat) tips.push({icon:catIcon(topCat[0],'expense'),tag:'info',tagLabel:isID?'Kategori Terbesar':'Top Category',title:`${topCat[0]}: ${rpFmt(topCat[1])}`,desc:isID?`Ini adalah pengeluaran terbesar kamu bulan ini (${exp>0?Math.round(topCat[1]/exp*100):0}% dari total). ${topCat[1]>exp*0.5?'Pertimbangkan untuk mengurangi pengeluaran di kategori ini.':'Terus pantau kategori ini.'}`:`This is your biggest expense this month (${exp>0?Math.round(topCat[1]/exp*100):0}% of total). ${topCat[1]>exp*0.5?'Consider reducing spending in this category.':'Keep monitoring this category.'}`});
+
+  // Tip 3: MoM comparison
+  if(lastExp>0){
+    const diff=exp-lastExp;
+    const pct=Math.abs(Math.round(diff/lastExp*100));
+    if(diff>0) tips.push({icon:'📈',tag:'warn',tagLabel:isID?'Naik dari bulan lalu':'Up from last month',title:isID?`Pengeluaran naik ${pct}%`:`Spending up ${pct}%`,desc:isID?`Pengeluaran bulan ini ${rpFmt(exp)} vs bulan lalu ${rpFmt(lastExp)}. Selisih ${rpFmt(diff)}.`:`This month ${rpFmt(exp)} vs last month ${rpFmt(lastExp)}. Difference: ${rpFmt(diff)}.`});
+    else tips.push({icon:'📉',tag:'good',tagLabel:isID?'Turun dari bulan lalu':'Down from last month',title:isID?`Pengeluaran turun ${pct}%`:`Spending down ${pct}%`,desc:isID?`Pengeluaran bulan ini ${rpFmt(exp)} vs bulan lalu ${rpFmt(lastExp)}. Kamu hemat ${rpFmt(-diff)} lebih banyak!`:`This month ${rpFmt(exp)} vs last month ${rpFmt(lastExp)}. You saved ${rpFmt(-diff)} more!`});
+  }
+
+  // Tip 4: Projected end-of-month
+  if(dailyAvg>0&&daysLeft>0) tips.push({icon:'🔮',tag:projectedSpend>inc?'warn':'info',tagLabel:isID?'Proyeksi':'Projection',title:isID?`Proyeksi akhir bulan: ${rpFmt(projectedSpend)}`:`End-of-month projection: ${rpFmt(projectedSpend)}`,desc:isID?`Rata-rata pengeluaran harian: ${rpFmt(dailyAvg)}. Sisa ${daysLeft} hari. ${projectedSpend>inc&&inc>0?'⚠️ Perkiraan pengeluaran melebihi pemasukan!':'Masih dalam batas aman.'}`:`Daily average spend: ${rpFmt(dailyAvg)}. ${daysLeft} days remaining. ${projectedSpend>inc&&inc>0?'⚠️ Projected spend exceeds income!':'Still within safe limits.'}`});
+
+  // Tip 5: Over-budget categories
+  overBudget.forEach(b=>tips.push({icon:'🚨',tag:'warn',tagLabel:isID?'Melebihi Budget':'Over Budget',title:`${b.category}: ${rpFmt(cats[b.category]||0)} / ${rpFmt(b.limit)}`,desc:isID?`Budget ${b.category} sudah terlampaui ${rpFmt((cats[b.category]||0)-b.limit)}. Kurangi pengeluaran di kategori ini.`:`${b.category} budget exceeded by ${rpFmt((cats[b.category]||0)-b.limit)}. Cut back on this category.`}));
+
+  // Tip 6: Unpaid debts
+  if(debts.length) tips.push({icon:'💳',tag:'warn',tagLabel:isID?'Hutang Aktif':'Active Debt',title:isID?`${debts.length} hutang belum lunas`:`${debts.length} unpaid debts`,desc:isID?`Total: ${rpFmt(debts.reduce((s,d)=>s+d.amount,0))}. Prioritaskan pelunasan hutang untuk menjaga kesehatan finansial.`:`Total: ${rpFmt(debts.reduce((s,d)=>s+d.amount,0))}. Prioritize paying off debts for financial health.`});
+
+  // Tip 7: Recurring bills reminder
+  if(recurring.length) tips.push({icon:'🔔',tag:'info',tagLabel:isID?'Tagihan Rutin':'Recurring Bills',title:isID?`${recurring.length} tagihan rutin aktif`:`${recurring.length} active recurring bills`,desc:isID?`Tagihan rutin terdaftar: ${recurring.map(r=>r.title).join(', ')}. Pastikan saldo mencukupi.`:`Registered bills: ${recurring.map(r=>r.title).join(', ')}. Ensure sufficient balance.`});
+
+  // No tips fallback
+  if(tips.length===0) tips.push({icon:'📊',tag:'info',tagLabel:isID?'Info':'Info',title:isID?'Tambah transaksi dulu':'Add transactions first',desc:isID?'Catat beberapa transaksi untuk mendapatkan analisis dan tips keuangan personalmu.':'Record some transactions to get your personalized financial analysis and tips.'});
+
+  document.getElementById('page-content').innerHTML=`
+    <div class="card au">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border)">
+        <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,var(--gold),#c07830);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">💡</div>
+        <div>
+          <div style="font-size:15px;font-weight:900;color:var(--txt)">${isID?'Smart Finance Tips':'Smart Finance Tips'}</div>
+          <div style="font-size:11px;color:var(--txt-m)">${isID?'Analisis otomatis dari data transaksimu':'Auto-analysis from your transaction data'}</div>
+        </div>
+      </div>
+      <div class="summary-row">
+        <div class="summary-pill"><div class="val green">${rpFmt(inc)}</div><div class="lbl">${t('totalIncome')}</div></div>
+        <div class="summary-pill"><div class="val red">${rpFmt(exp)}</div><div class="lbl">${t('totalExpense')}</div></div>
+        <div class="summary-pill"><div class="val ${saveRate>=20?'gold':'red'}">${saveRate}%</div><div class="lbl">${isID?'Tingkat Tabungan':'Savings Rate'}</div></div>
+      </div>
+    </div>
+    <div style="padding:0 2px">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:.8px;margin:16px 0 10px">${isID?`${tips.length} Tips Untukmu`:`${tips.length} Tips For You`}</div>
+      ${tips.map(tip=>`
+        <div class="tip-card">
+          <div style="display:flex;gap:12px;align-items:flex-start">
+            <div class="tip-icon">${tip.icon}</div>
+            <div style="flex:1">
+              <div class="tip-title">${tip.title}</div>
+              <div class="tip-desc">${tip.desc}</div>
+              <span class="tip-tag ${tip.tag}">${tip.tagLabel}</span>
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>
+    <div style="text-align:center;padding:10px 0 4px;font-size:10px;color:var(--txt-m)">${isID?'Tips diperbarui otomatis setiap membuka halaman ini':'Tips auto-updated every time you open this page'}</div>`;
+}
+
+document.addEventListener('DOMContentLoaded', renderPage);
+</script>
+</body>
+</html>

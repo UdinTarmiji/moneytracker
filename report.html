@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Report — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.dl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.dl-btn{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border-radius:var(--radius);border:1px solid var(--border);background:var(--bg2);cursor:pointer;transition:all .18s;font-family:var(--font-body);text-align:center}
+.dl-btn:hover{border-color:var(--gold);background:rgba(212,149,106,.08);transform:translateY(-1px)}
+.dl-icon{font-size:28px}
+.dl-label{font-size:12px;font-weight:900;color:var(--txt)}
+.dl-sub{font-size:10px;color:var(--txt-m);line-height:1.4}
+.report-tbl th{text-align:left;padding:8px 10px;font-size:10px;font-weight:800;text-transform:uppercase;color:var(--txt-m);border-bottom:2px solid var(--border)}
+.report-tbl td{padding:8px 10px;font-size:12px;border-bottom:1px solid var(--border)}
+.report-tbl tr:hover td{background:var(--bg3)}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div id="page-content"></div>
+    <div id="mob-nav-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('report');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('report');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('report');
+
+let rPeriod='month', rWallet='all';
+function setRWallet(w){rWallet=w;renderPage();}
+function setRPeriod(p){rPeriod=p;renderPage();}
+function getTxFiltered(){return filterTxByWallet(filterTxByTime(getTx(),rPeriod),rWallet);}
+
+function renderPage(){
+  const lang=getLang(); const isID=lang==='id';
+  const allTxs=getTx();
+  const txs=getTxFiltered();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const u=getActiveUserObj();
+  const isFormel=u?.userType==='formal';
+  const periodLabel={today:isID?'Hari Ini':'Today',week:isID?'Minggu Ini':'This Week',month:isID?'Bulan Ini':'This Month',year:isID?'Tahun Ini':'This Year',all:isID?'Semua Waktu':'All Time'}[rPeriod]||rPeriod;
+  const orgInfo=isFormel?`
+    <div style="font-size:12px;color:var(--txt-m);line-height:1.9;margin-bottom:10px">
+      ${u.orgName?`<strong>${u.orgName}</strong><br>`:''}
+      ${u.orgAddress?u.orgAddress+'<br>':''}
+      ${u.orgEmail?u.orgEmail+'<br>':''}
+      ${u.orgContact||''}
+    </div>`:''
+
+  document.getElementById('page-content').innerHTML=`
+    ${buildWalletFilter(rWallet,'setRWallet')}
+    <div class="time-filter">
+      ${[['today',t('today')],['week',t('thisWeek')],['month',t('thisMonth')],['year',t('thisYear')],['all',t('allTime')]].map(([k,l])=>`<button class="tf-btn${rPeriod===k?' active':''}" onclick="setRPeriod('${k}')">${l}</button>`).join('')}
+    </div>
+    <!-- Header Card -->
+    <div class="card au" id="report-header-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+        <div>
+          <div style="font-family:var(--font-display);font-size:20px;letter-spacing:2px"><span style="color:var(--gold)">MONEY</span> TRACKER</div>
+          <div style="font-size:11px;color:var(--txt-m);margin-top:2px">${isID?'Laporan Keuangan':'Financial Report'} · ${periodLabel}</div>
+          <div style="font-size:10px;color:var(--txt-m);margin-top:2px">${new Date().toLocaleDateString(isID?'id-ID':'en-GB',{day:'2-digit',month:'long',year:'numeric'})}</div>
+        </div>
+        ${orgInfo||`<div style="font-size:12px;color:var(--txt-m)">${u?.username||''}</div>`}
+      </div>
+      <div class="three-col" style="margin:0">
+        <div class="stat-card"><div class="stat-label">${t('totalIncome')}</div><div class="stat-val green" style="font-size:13px">${rpFmt(inc)}</div></div>
+        <div class="stat-card"><div class="stat-label">${t('totalExpense')}</div><div class="stat-val red" style="font-size:13px">${rpFmt(exp)}</div></div>
+        <div class="stat-card"><div class="stat-label">${isID?'Profit/Rugi':'Profit/Loss'}</div><div class="stat-val ${inc-exp>=0?'green':'red'}" style="font-size:13px">${rpFmt(inc-exp)}</div></div>
+      </div>
+    </div>
+    <!-- Download Section -->
+    <div class="card au2">
+      <div style="font-size:13px;font-weight:900;color:var(--txt);margin-bottom:4px">⬇ ${isID?'Export & Download':'Export & Download'}</div>
+      <div style="font-size:11px;color:var(--txt-m);margin-bottom:10px">${isID?`${txs.length} transaksi · ${periodLabel}`:`${txs.length} transactions · ${periodLabel}`}</div>
+      <div class="dl-grid">
+        <button class="dl-btn" onclick="dlPDF()">
+          <div class="dl-icon">📄</div>
+          <div class="dl-label">PDF</div>
+          <div class="dl-sub">${isID?'Laporan profesional':'Professional report'}</div>
+        </button>
+        <button class="dl-btn" onclick="dlReportPNG()">
+          <div class="dl-icon">🖼</div>
+          <div class="dl-label">PNG</div>
+          <div class="dl-sub">${isID?'Gambar latar putih A4':'White A4 background'}</div>
+        </button>
+        <button class="dl-btn" onclick="dlExcelReadable()">
+          <div class="dl-icon">📊</div>
+          <div class="dl-label">Excel Visual</div>
+          <div class="dl-sub">${isID?'Format mudah dibaca':'Easy to read'}</div>
+        </button>
+        <button class="dl-btn" onclick="dlExcelFormal()">
+          <div class="dl-icon">📋</div>
+          <div class="dl-label">Excel Formal</div>
+          <div class="dl-sub">${isID?'Standar akuntansi':'Accounting standard'}</div>
+        </button>
+        <button class="dl-btn" onclick="dlCSV()">
+          <div class="dl-icon">📃</div>
+          <div class="dl-label">CSV</div>
+          <div class="dl-sub">Raw data</div>
+        </button>
+        <button class="dl-btn" onclick="exportAccountJSON()">
+          <div class="dl-icon">💾</div>
+          <div class="dl-label">Backup JSON</div>
+          <div class="dl-sub">${isID?'Backup lengkap':'Full backup'}</div>
+        </button>
+      </div>
+    </div>
+    <!-- P&L Breakdown Table -->
+    <div class="card au3" id="pl-card">
+      <div style="font-size:13px;font-weight:900;color:var(--txt);margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border)">${isID?'Laporan Laba Rugi':'Profit & Loss Statement'} · ${periodLabel}</div>
+      ${buildPLTable(txs,inc,exp,isID)}
+    </div>
+    <!-- Transaction Table -->
+    <div class="card au4">
+      <div style="font-size:13px;font-weight:900;color:var(--txt);margin-bottom:12px">${isID?`Daftar Transaksi (${txs.length})`:`Transaction List (${txs.length})`}</div>
+      <div style="overflow-x:auto">
+        <table class="report-tbl" style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th>${t('date')}</th><th>${t('title')}</th><th>${t('category')}</th>
+            <th>${isID?'Dompet':'Wallet'}</th><th style="text-align:right">${t('amount')}</th>
+          </tr></thead>
+          <tbody>${txs.slice(0,100).map(tx=>`
+            <tr onclick="showEditTxModal(${tx.id})" style="cursor:pointer">
+              <td style="color:var(--txt-m);white-space:nowrap">${fmtDateShort(tx.date)}</td>
+              <td style="font-weight:700;color:var(--txt)">${tx.title}</td>
+              <td style="color:var(--txt-m)">${catIcon(tx.category,tx.type)} ${tx.category}</td>
+              <td style="color:var(--txt-m)">${getWallets().find(w=>w.id===tx.walletId)?.name||tx.walletId}</td>
+              <td style="text-align:right;font-family:var(--font-mono);font-weight:700;color:${tx.type==='income'?'var(--green)':'var(--red)'}">${tx.type==='income'?'+':'−'}${rpFmt(tx.amount)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+        ${txs.length>100?`<div style="text-align:center;padding:10px;font-size:11px;color:var(--txt-m)">${isID?`Menampilkan 100 dari ${txs.length}. Export Excel untuk data lengkap.`:`Showing 100 of ${txs.length}. Export Excel for full data.`}</div>`:''}
+      </div>
+    </div>
+    ${footer()}`;
+
+  // Build mini charts in report
+  setTimeout(()=>{
+    buildBarChartReport('r-bar', filterTxByWallet(getTx(), rWallet), rPeriod);
+    buildPieChartCanvas2('r-pie','r-pie-leg', txs);
+  }, 50);
+}
+
+function buildPLTable(txs,inc,exp,isID){
+  const catInc={}, catExp={};
+  txs.filter(t=>t.type==='income').forEach(t=>{catInc[t.category]=(catInc[t.category]||0)+t.amount;});
+  txs.filter(t=>t.type==='expense').forEach(t=>{catExp[t.category]=(catExp[t.category]||0)+t.amount;});
+  const incEntries=Object.entries(catInc).sort((a,b)=>b[1]-a[1]);
+  const expEntries=Object.entries(catExp).sort((a,b)=>b[1]-a[1]);
+  const bal=inc-exp;
+  return `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;flex-wrap:wrap" class="pl-grid">
+      <div>
+        <div style="font-size:12px;font-weight:900;color:var(--green);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">${isID?'PEMASUKAN':'INCOME'}</div>
+        ${incEntries.map(([c,v])=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--txt)">${c}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--green)">+${rpFmt(v)}</span></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px;font-weight:900;border-top:2px solid var(--txt)"><span>${isID?'Total Pemasukan':'Total Income'}</span><span style="font-family:var(--font-mono);color:var(--green)">+${rpFmt(inc)}</span></div>
+      </div>
+      <div>
+        <div style="font-size:12px;font-weight:900;color:var(--red);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">${isID?'PENGELUARAN':'EXPENSES'}</div>
+        ${expEntries.map(([c,v])=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--txt)">${c}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--red)">${rpFmt(v)}</span></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px;font-weight:900;border-top:2px solid var(--txt)"><span>${isID?'Total Pengeluaran':'Total Expenses'}</span><span style="font-family:var(--font-mono);color:var(--red)">${rpFmt(exp)}</span></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-top:14px;border-radius:12px;background:${bal>=0?'rgba(95,186,125,.12)':'rgba(224,112,112,.12)'};border:1px solid ${bal>=0?'var(--green)':'var(--red)'}">
+      <span style="font-size:14px;font-weight:900;color:var(--txt)">${isID?'Profit / (Rugi)':'Profit / (Loss)'}</span>
+      <span style="font-size:18px;font-weight:900;font-family:var(--font-mono);color:${bal>=0?'var(--green)':'var(--red)'}">${bal>=0?'+':''}${rpFmt(bal)}</span>
+    </div>`;
+}
+
+function buildBarChartReport(id,txs,period){
+  const el=document.getElementById(id); if(!el) return;
+  const lang=getLang();
+  const mn=lang==='id'?['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let bars=[];
+  const fi=(type,pred)=>txs.filter(tx=>tx.type===type&&pred(tx)).reduce((s,tx)=>s+tx.amount,0);
+  if(period==='month'){
+    for(let w=1;w<=5;w++) bars.push({label:'W'+w,inc:fi('income',tx=>Math.ceil(new Date(tx.date).getDate()/7)===w),exp:fi('expense',tx=>Math.ceil(new Date(tx.date).getDate()/7)===w)});
+  }else if(period==='year'){
+    for(let m=0;m<12;m++) bars.push({label:mn[m],inc:fi('income',tx=>new Date(tx.date).getMonth()===m),exp:fi('expense',tx=>new Date(tx.date).getMonth()===m)});
+  }else{
+    const now=new Date();
+    for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const m=d.getMonth(),y=d.getFullYear();bars.push({label:mn[m],inc:fi('income',tx=>{const td=new Date(tx.date);return td.getMonth()===m&&td.getFullYear()===y;}),exp:fi('expense',tx=>{const td=new Date(tx.date);return td.getMonth()===m&&td.getFullYear()===y;})});}
+  }
+  const maxV=Math.max(...bars.map(b=>Math.max(b.inc,b.exp)),1);
+  el.innerHTML=bars.map(b=>`<div class="bar-group"><div class="bar-wrap"><div class="bar income" style="height:${Math.max(2,(b.inc/maxV)*100)}px" title="${rpFmt(b.inc)}"></div><div class="bar expense" style="height:${Math.max(2,(b.exp/maxV)*100)}px" title="${rpFmt(b.exp)}"></div></div><span class="bar-lbl">${b.label}</span></div>`).join('');
+}
+
+function buildPieChartCanvas2(canvasId,legendId,txs){
+  const canvas=document.getElementById(canvasId); if(!canvas) return;
+  const cats={};
+  txs.filter(t=>t.type==='expense'&&t.category!=='Transfer').forEach(t=>{cats[t.category]=(cats[t.category]||0)+t.amount;});
+  const total=Object.values(cats).reduce((s,v)=>s+v,0)||0;
+  const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2,R=W*0.42,rIn=W*0.2;
+  ctx.clearRect(0,0,W,H);
+  if(!entries.length||!total){ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fillStyle=getTheme()==='light'?'#e8e2db':'#2a2a2a';ctx.fill();}
+  else{let angle=-Math.PI/2;entries.forEach(([,val],i)=>{const slice=(val/total)*Math.PI*2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,R,angle,angle+slice);ctx.closePath();ctx.fillStyle=PIE_COLORS[i%PIE_COLORS.length];ctx.fill();ctx.strokeStyle=getTheme()==='light'?'#f0ebe4':'#1a1a1a';ctx.lineWidth=1.5;ctx.stroke();angle+=slice;});ctx.beginPath();ctx.arc(cx,cy,rIn,0,Math.PI*2);ctx.fillStyle=getTheme()==='light'?'#ffffff':'#252525';ctx.fill();}
+  const legend=document.getElementById(legendId);if(!legend)return;
+  legend.innerHTML=entries.length?entries.map(([cat,val],i)=>`<div class="pie-leg-item"><div class="legend-dot" style="background:${PIE_COLORS[i%PIE_COLORS.length]}"></div><span>${cat}</span><span class="pie-leg-pct">${total?Math.round(val/total*100):0}%</span></div>`).join(''):`<div style="color:var(--txt-m);font-size:12px">${t('noData')}</div>`;
+}
+
+// ── DOWNLOADS ──────────────────────────────────────
+function dlPDF(){
+  const lang=getLang(); const isID=lang==='id';
+  const txs=getTxFiltered();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const u=getActiveUserObj();
+  const catInc={}, catExp={};
+  txs.filter(t=>t.type==='income').forEach(t=>{catInc[t.category]=(catInc[t.category]||0)+t.amount;});
+  txs.filter(t=>t.type==='expense').forEach(t=>{catExp[t.category]=(catExp[t.category]||0)+t.amount;});
+  const periodLabel={today:isID?'Hari Ini':'Today',week:isID?'Minggu Ini':'This Week',month:isID?'Bulan Ini':'This Month',year:isID?'Tahun Ini':'This Year',all:isID?'Semua Waktu':'All Time'}[rPeriod]||rPeriod;
+  const reportDate=new Date().toLocaleDateString(isID?'id-ID':'en-GB',{day:'2-digit',month:'long',year:'numeric'});
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Financial Report</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:Georgia,'Times New Roman',serif;color:#1a1a1a;background:#fff;font-size:12px}
+    .page{max-width:794px;margin:0 auto;padding:48px}
+    .header{text-align:center;margin-bottom:36px;padding-bottom:20px;border-bottom:3px solid #1a1a1a}
+    .biz-name{font-size:22px;font-weight:900;letter-spacing:1px;text-transform:uppercase}
+    .report-title{font-size:16px;font-weight:400;margin:6px 0 4px}
+    .report-period{font-size:11px;color:#555}
+    .biz-info{font-size:11px;color:#555;margin-top:6px;line-height:1.7}
+    .section-title{font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:.8px;margin:24px 0 10px;padding-bottom:6px;border-bottom:1.5px solid #1a1a1a}
+    .pl-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #e8e8e8;font-size:12px}
+    .pl-row.total{font-weight:900;border-top:2px solid #1a1a1a;border-bottom:none;margin-top:4px;padding-top:8px;font-size:13px}
+    .pl-row.grand{background:#f5f5f5;padding:12px 10px;font-size:15px;font-weight:900;border:1.5px solid #1a1a1a;border-radius:4px;margin-top:16px}
+    .amount{font-family:monospace;font-weight:700}
+    .green{color:#2d7a4f}.red{color:#b03a3a}
+    .two-col{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:20px}
+    .tx-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:12px}
+    .tx-table th{text-align:left;padding:7px 8px;background:#f5f5f5;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid #1a1a1a}
+    .tx-table td{padding:6px 8px;border-bottom:1px solid #e8e8e8}
+    .tx-table tr:last-child td{border-bottom:none}
+    .footer{text-align:center;font-size:10px;color:#aaa;margin-top:40px;padding-top:14px;border-top:1px solid #ddd}
+    @media print{@page{margin:0}.page{padding:32px}}
+  </style>
+  </head><body><div class="page">
+  <div class="header">
+    <div class="biz-name">${u?.orgName||u?.username||'MoneyTracker'}</div>
+    ${u?.orgAddress?`<div class="biz-info">${u.orgAddress}${u?.orgEmail?' · '+u.orgEmail:''}${u?.orgContact?' · '+u.orgContact:''}</div>`:''}
+    <div class="report-title">${isID?'Laporan Keuangan':'Financial Report'}</div>
+    <div class="report-period">${periodLabel} · ${reportDate}</div>
+  </div>
+  <div class="two-col">
+    <div>
+      <div class="section-title">${isID?'Pemasukan':'Income'}</div>
+      ${Object.entries(catInc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="pl-row"><span>${c}</span><span class="amount green">+${rpFmt(v)}</span></div>`).join('')}
+      <div class="pl-row total"><span>${isID?'Total Pemasukan':'Total Income'}</span><span class="amount green">+${rpFmt(inc)}</span></div>
+    </div>
+    <div>
+      <div class="section-title">${isID?'Pengeluaran':'Expenses'}</div>
+      ${Object.entries(catExp).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="pl-row"><span>${c}</span><span class="amount red">${rpFmt(v)}</span></div>`).join('')}
+      <div class="pl-row total"><span>${isID?'Total Pengeluaran':'Total Expenses'}</span><span class="amount red">${rpFmt(exp)}</span></div>
+    </div>
+  </div>
+  <div class="pl-row grand">
+    <span>${isID?'Profit / (Rugi)':'Profit / (Loss)'}</span>
+    <span class="amount ${inc-exp>=0?'green':'red'}">${inc-exp>=0?'+':''}${rpFmt(inc-exp)}</span>
+  </div>
+  ${txs.length?`
+  <div class="section-title" style="margin-top:32px">${isID?'Daftar Transaksi':'Transaction Details'} (${Math.min(txs.length,50)}${txs.length>50?' of '+txs.length:''})</div>
+  <table class="tx-table">
+    <thead><tr><th>${t('date')}</th><th>${t('title')}</th><th>${t('category')}</th><th style="text-align:right">${t('amount')}</th></tr></thead>
+    <tbody>${txs.slice(0,50).map(tx=>`<tr><td style="color:#555;white-space:nowrap">${fmtDateShort(tx.date)}</td><td style="font-weight:700">${tx.title}</td><td style="color:#555">${tx.category}</td><td style="text-align:right;font-family:monospace;font-weight:700;color:${tx.type==='income'?'#2d7a4f':'#b03a3a'}">${tx.type==='income'?'+':'−'}${rpFmt(tx.amount)}</td></tr>`).join('')}</tbody>
+  </table>`:''}
+  <div class="footer">MoneyTracker v2.0 · by @dafiqelhaq · ${reportDate}</div>
+  </div></body></html>`;
+  const w=window.open('','_blank');
+  w.document.write(html);
+  w.document.close();
+  setTimeout(()=>w.print(),600);
+}
+
+function dlReportPNG(){
+  const lang=getLang(); const isID=lang==='id';
+  const txs=getTxFiltered();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const u=getActiveUserObj();
+  const catInc={}, catExp={};
+  txs.filter(t=>t.type==='income').forEach(t=>{catInc[t.category]=(catInc[t.category]||0)+t.amount;});
+  txs.filter(t=>t.type==='expense').forEach(t=>{catExp[t.category]=(catExp[t.category]||0)+t.amount;});
+  const periodLabel={today:isID?'Hari Ini':'Today',week:isID?'Minggu Ini':'This Week',month:isID?'Bulan Ini':'This Month',year:isID?'Tahun Ini':'This Year',all:isID?'Semua Waktu':'All Time'}[rPeriod]||rPeriod;
+  const reportDate=new Date().toLocaleDateString(isID?'id-ID':'en-GB',{day:'2-digit',month:'long',year:'numeric'});
+
+  // Create off-screen render div
+  const W=794;
+  const wrapper=document.createElement('div');
+  wrapper.style.cssText=`position:fixed;top:-9999px;left:-9999px;width:${W}px;background:#ffffff;font-family:Nunito,sans-serif;color:#1a1a1a;padding:0;`;
+  wrapper.innerHTML=`
+    <div style="background:#1c2b1c;padding:32px 40px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="font-size:10px;letter-spacing:3px;color:rgba(255,255,255,.5);text-transform:uppercase;margin-bottom:5px">FINANCIAL REPORT</div>
+          <div style="font-size:24px;font-weight:900;color:#D4956A;letter-spacing:1px">${u?.orgName||u?.username||'MoneyTracker'}</div>
+          ${u?.orgAddress?`<div style="font-size:10px;color:rgba(255,255,255,.5);margin-top:3px">${u.orgAddress}</div>`:''}
+          ${u?.orgEmail?`<div style="font-size:10px;color:rgba(255,255,255,.5)">${u.orgEmail}</div>`:''}
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:11px;color:rgba(255,255,255,.4)">${isID?'Periode':'Period'}: ${periodLabel}</div>
+          <div style="font-size:10px;color:rgba(255,255,255,.3);margin-top:4px">${reportDate}</div>
+        </div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:3px solid #D4956A">
+      <div style="padding:16px 20px;border-right:1px solid #f0f0f0"><div style="font-size:9px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">${isID?'TOTAL PEMASUKAN':'TOTAL INCOME'}</div><div style="font-size:18px;font-weight:900;color:#2d7a4f;font-family:monospace">+${rpFmt(inc)}</div></div>
+      <div style="padding:16px 20px;border-right:1px solid #f0f0f0"><div style="font-size:9px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">${isID?'TOTAL PENGELUARAN':'TOTAL EXPENSES'}</div><div style="font-size:18px;font-weight:900;color:#b03a3a;font-family:monospace">${rpFmt(exp)}</div></div>
+      <div style="padding:16px 20px"><div style="font-size:9px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">${isID?'PROFIT/(RUGI)':'PROFIT/(LOSS)'}</div><div style="font-size:18px;font-weight:900;color:${inc-exp>=0?'#2d7a4f':'#b03a3a'};font-family:monospace">${inc-exp>=0?'+':''}${rpFmt(inc-exp)}</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:28px 40px;background:#fff">
+      <div style="padding-right:24px;border-right:1px solid #e8e8e8">
+        <div style="font-size:11px;font-weight:900;color:#2d7a4f;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;padding-bottom:6px;border-bottom:1.5px solid #2d7a4f">${isID?'PEMASUKAN':'INCOME'}</div>
+        ${Object.entries(catInc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:12px;border-bottom:1px solid #f5f5f5"><span style="color:#333">${c}</span><span style="font-family:monospace;font-weight:700;color:#2d7a4f">+${rpFmt(v)}</span></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px;font-weight:900;border-top:2px solid #1a1a1a;margin-top:6px"><span>${isID?'Total':'Total'}</span><span style="font-family:monospace;color:#2d7a4f">+${rpFmt(inc)}</span></div>
+      </div>
+      <div style="padding-left:24px">
+        <div style="font-size:11px;font-weight:900;color:#b03a3a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;padding-bottom:6px;border-bottom:1.5px solid #b03a3a">${isID?'PENGELUARAN':'EXPENSES'}</div>
+        ${Object.entries(catExp).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:12px;border-bottom:1px solid #f5f5f5"><span style="color:#333">${c}</span><span style="font-family:monospace;font-weight:700;color:#b03a3a">${rpFmt(v)}</span></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px;font-weight:900;border-top:2px solid #1a1a1a;margin-top:6px"><span>${isID?'Total':'Total'}</span><span style="font-family:monospace;color:#b03a3a">${rpFmt(exp)}</span></div>
+      </div>
+    </div>
+    <div style="margin:0 40px;padding:14px 18px;background:${inc-exp>=0?'#f0fff4':'#fff0f0'};border:1.5px solid ${inc-exp>=0?'#2d7a4f':'#b03a3a'};border-radius:8px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:14px;font-weight:900;color:#1a1a1a">${isID?'Profit / (Rugi)':'Profit / (Loss)'}</span>
+      <span style="font-size:20px;font-weight:900;font-family:monospace;color:${inc-exp>=0?'#2d7a4f':'#b03a3a'}">${inc-exp>=0?'+':''}${rpFmt(inc-exp)}</span>
+    </div>
+    <div style="padding:12px 40px 20px;display:flex;justify-content:space-between;align-items:center;margin-top:20px;border-top:2px solid #D4956A">
+      <span style="font-size:10px;color:#aaa;font-family:monospace">MoneyTracker v2.0 · @dafiqelhaq</span>
+      <span style="font-size:10px;color:#aaa">${reportDate}</span>
+    </div>`;
+
+  document.body.appendChild(wrapper);
+  _loadHtml2Canvas(()=>{
+    setTimeout(()=>{
+      html2canvas(wrapper,{backgroundColor:'#ffffff',scale:2,useCORS:true,logging:false,width:W}).then(canvas=>{
+        wrapper.remove();
+        const a=document.createElement('a');
+        a.href=canvas.toDataURL('image/png',1.0);
+        a.download=`financial_report_${rPeriod}_${new Date().toISOString().split('T')[0]}.png`;
+        a.click();
+        toast('✅ Report PNG downloaded!','success');
+      }).catch(e=>{wrapper.remove();toast('❌ '+e.message,'error');});
+    },400);
+  });
+}
+
+function dlExcelReadable(){
+  const txs=getTxFiltered(); const lang=getLang(); const isID=lang==='id';
+  const u=getActiveUserObj();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  _loadXLSX(()=>{
+    const wb=XLSX.utils.book_new();
+    // Summary sheet
+    const sumData=[
+      [isID?'LAPORAN KEUANGAN MONEYTRACKER':'MONEYTRACKER FINANCIAL REPORT'],
+      [u?.orgName||u?.username||'MoneyTracker'],
+      [isID?'Dibuat:':'Generated:',new Date().toLocaleDateString()],[''],
+      [isID?'RINGKASAN':'SUMMARY',''],
+      [isID?'Total Pemasukan':'Total Income', inc],
+      [isID?'Total Pengeluaran':'Total Expenses', exp],
+      [isID?'Profit / (Rugi)':'Profit / (Loss)', inc-exp],
+      [''],
+      [isID?'Tanggal':'Date',isID?'Judul':'Title',isID?'Kategori':'Category',isID?'Dompet':'Wallet',isID?'Jenis':'Type',isID?'Jumlah':'Amount'],
+      ...txs.map(tx=>[
+        new Date(tx.date).toLocaleDateString(isID?'id-ID':'en-GB'),
+        tx.title, tx.category,
+        getWallets().find(w=>w.id===tx.walletId)?.name||tx.walletId,
+        tx.type==='income'?(isID?'Pemasukan':'Income'):(isID?'Pengeluaran':'Expense'),
+        tx.type==='income'?tx.amount:-tx.amount
+      ])
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(sumData);
+    ws['!cols']=[{wch:16},{wch:28},{wch:14},{wch:14},{wch:12},{wch:16}];
+    XLSX.utils.book_append_sheet(wb,ws,isID?'Laporan':'Report');
+    XLSX.writeFile(wb,`report_readable_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast('✅ Excel downloaded!','success');
+  });
+}
+
+function dlExcelFormal(){
+  const txs=getTxFiltered(); const lang=getLang(); const isID=lang==='id';
+  const u=getActiveUserObj();
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const catInc={}, catExp={};
+  txs.filter(t=>t.type==='income').forEach(t=>{catInc[t.category]=(catInc[t.category]||0)+t.amount;});
+  txs.filter(t=>t.type==='expense').forEach(t=>{catExp[t.category]=(catExp[t.category]||0)+t.amount;});
+  _loadXLSX(()=>{
+    const wb=XLSX.utils.book_new();
+    // P&L sheet
+    const plData=[
+      [u?.orgName||'MoneyTracker'],
+      [isID?'LAPORAN LABA RUGI':'PROFIT & LOSS STATEMENT'],
+      [isID?'Periode:':'Period:', new Date().toLocaleDateString()],
+      [''],
+      [isID?'PEMASUKAN':'INCOME','AMOUNT (IDR)'],
+      ...Object.entries(catInc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[c,v]),
+      [isID?'TOTAL PEMASUKAN':'TOTAL INCOME', inc],
+      [''],
+      [isID?'PENGELUARAN':'EXPENSES','AMOUNT (IDR)'],
+      ...Object.entries(catExp).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[c,v]),
+      [isID?'TOTAL PENGELUARAN':'TOTAL EXPENSES', exp],
+      [''],
+      [isID?'PROFIT / (RUGI)':'PROFIT / (LOSS)', inc-exp],
+    ];
+    const wspl=XLSX.utils.aoa_to_sheet(plData);
+    wspl['!cols']=[{wch:28},{wch:18}];
+    XLSX.utils.book_append_sheet(wb,wspl,'P&L');
+    // Transactions sheet
+    const txData=[
+      ['DATE','TITLE','CATEGORY','WALLET','TYPE','DEBIT (IDR)','CREDIT (IDR)','BALANCE'],
+      ...txs.map(tx=>[
+        new Date(tx.date).toISOString().split('T')[0],
+        tx.title, tx.category,
+        getWallets().find(w=>w.id===tx.walletId)?.name||tx.walletId,
+        tx.type.toUpperCase(),
+        tx.type==='expense'?tx.amount:'',
+        tx.type==='income'?tx.amount:'',
+        ''
+      ])
+    ];
+    const wstx=XLSX.utils.aoa_to_sheet(txData);
+    wstx['!cols']=[{wch:14},{wch:28},{wch:14},{wch:14},{wch:10},{wch:14},{wch:14},{wch:14}];
+    XLSX.utils.book_append_sheet(wb,wstx,'Transactions');
+    XLSX.writeFile(wb,`report_formal_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast('✅ Excel Formal downloaded!','success');
+  });
+}
+
+function dlCSV(){
+  const txs=getTxFiltered(); const isID=getLang()==='id';
+  const header=['Date','Title','Category','Wallet','Type','Amount'];
+  const rows=txs.map(tx=>[
+    new Date(tx.date).toISOString().split('T')[0],
+    `"${tx.title}"`,tx.category,
+    getWallets().find(w=>w.id===tx.walletId)?.name||tx.walletId,
+    tx.type,tx.amount
+  ]);
+  const csv=[header,...rows].map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download=`transactions_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  toast('✅ CSV downloaded!','success');
+}
+
+function _loadXLSX(cb){
+  if(typeof XLSX!=='undefined'){cb();return;}
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  s.onload=cb;document.head.appendChild(s);
+}
+
+document.addEventListener('DOMContentLoaded',renderPage);
+</script>
+</body>
+</html>

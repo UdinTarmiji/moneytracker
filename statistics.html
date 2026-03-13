@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Statistics — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.chart-dl-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:20px;border:1px solid var(--border);background:var(--bg2);color:var(--txt-m);font-size:11px;font-weight:700;font-family:var(--font-body);cursor:pointer;transition:all .18s}
+.chart-dl-btn:hover{border-color:var(--gold);color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div id="page-content"></div>
+    <div id="mob-nav-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('statistics');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('statistics');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('statistics');
+
+let activePeriod='month', activeWallet='all';
+function setWalletFilter(wid){ activeWallet=wid; renderPage(); }
+function setPeriod(p){ activePeriod=p; renderPage(); }
+
+function getPeriodLabel(){
+  const lang=getLang();
+  return {today:lang==='id'?'Hari Ini':'Today',week:lang==='id'?'Minggu Ini':'This Week',month:lang==='id'?'Bulan Ini':'This Month',year:lang==='id'?'Tahun Ini':'This Year',all:lang==='id'?'Semua Waktu':'All Time'}[activePeriod]||activePeriod;
+}
+
+function renderPage(){
+  const lang=getLang();
+  const allTxs=getTx();
+  const periodFiltered=filterTxByTime(allTxs,activePeriod);
+  const txs=filterTxByWallet(periodFiltered,activeWallet);
+  const walletTxs=filterTxByWallet(allTxs,activeWallet);
+  const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const nw=getNetWorth();
+  const cats={};
+  txs.filter(t=>t.type==='expense').forEach(t=>{cats[t.category]=(cats[t.category]||0)+t.amount;});
+  const catTotal=Object.values(cats).reduce((s,v)=>s+v,0)||1;
+  const sortedCats=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const periodLabel=getPeriodLabel();
+
+  document.getElementById('page-content').innerHTML=`
+    ${buildWalletFilter(activeWallet,'setWalletFilter')}
+    <div class="time-filter au">
+      ${[['today',t('today')],['week',t('thisWeek')],['month',t('thisMonth')],['year',t('thisYear')],['all',t('allTime')]].map(([k,l])=>`<button class="tf-btn${activePeriod===k?' active':''}" onclick="setPeriod('${k}')">${l}</button>`).join('')}
+    </div>
+    <div class="three-col au2">
+      <div class="stat-card"><div class="stat-label" style="font-size:9px;opacity:.6;margin-bottom:1px">${periodLabel}</div><div class="stat-label">${t('totalIncome')}</div><div class="stat-val green" style="font-size:14px">${rpFmt(inc)}</div></div>
+      <div class="stat-card"><div class="stat-label" style="font-size:9px;opacity:.6;margin-bottom:1px">${periodLabel}</div><div class="stat-label">${t('totalExpense')}</div><div class="stat-val red" style="font-size:14px">${rpFmt(exp)}</div></div>
+      <div class="stat-card"><div class="stat-label" style="font-size:9px;opacity:.6;margin-bottom:1px">${periodLabel}</div><div class="stat-label">${t('balance')}</div><div class="stat-val gold" style="font-size:14px">${rpFmt(inc-exp)}</div></div>
+    </div>
+    <div class="chart-card au3" id="bar-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+        <div><div class="chart-title" style="margin-bottom:0">${lang==='id'?'Overview Periode':'Period Overview'}</div><div style="font-size:10px;color:var(--txt-m)">${periodLabel}</div></div>
+        <button class="chart-dl-btn" onclick="dlChart('bar-card','bar_${activePeriod}.png')">⬇ PNG</button>
+      </div>
+      <div class="chart-legend"><div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>${t('income')}</div><div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>${t('expense')}</div></div>
+      <div class="bar-chart" id="bar-chart"></div>
+    </div>
+    <div class="chart-card au4" id="pie-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+        <div><div class="chart-title" style="margin-bottom:0">${t('expenseByCategory')}</div><div style="font-size:10px;color:var(--txt-m)">${periodLabel}</div></div>
+        <button class="chart-dl-btn" onclick="dlChart('pie-card','pie_${activePeriod}.png')">⬇ PNG</button>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+        <canvas id="pie-canvas" width="180" height="180" style="width:110px;height:110px;flex-shrink:0"></canvas>
+        <div id="pie-legend" style="flex:1;min-width:120px"></div>
+      </div>
+    </div>
+    <div class="chart-card au" id="line-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+        <div class="chart-title">${lang==='id'?'Tren Saldo 30 Hari':'30-Day Balance Trend'}</div>
+        <button class="chart-dl-btn" onclick="dlChart('line-card','trend.png')">⬇ PNG</button>
+      </div>
+      <canvas id="line-chart" width="600" height="120" style="width:100%;height:auto"></canvas>
+    </div>
+    <div class="chart-card au" id="heat-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+        <div class="chart-title">${t('heatmap')}</div>
+        <button class="chart-dl-btn" onclick="dlChart('heat-card','heatmap.png')">⬇ PNG</button>
+      </div>
+      <div id="heatmap-container"></div>
+    </div>
+    <div class="networth-hero au" id="nw-card">
+      <div class="networth-label">${t('netWorth')}</div>
+      <div class="networth-val">${rpFmt(nw.net)}</div>
+      <div class="networth-sub">${t('totalAssets')}: ${rpFmt(nw.assets)} · ${t('totalDebt')}: ${rpFmt(nw.debt)}</div>
+      <div style="margin-top:6px;font-size:10px;color:rgba(255,255,255,.4)">${lang==='id'?'Total semua saldo dompet saat ini':'Total of all current wallet balances'}</div>
+    </div>
+    <div class="card au" id="cat-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+        <div><div class="chart-title" style="margin-bottom:0">${lang==='id'?'Rincian per Kategori':'Category Breakdown'}</div><div style="font-size:10px;color:var(--txt-m)">${periodLabel}</div></div>
+        <button class="chart-dl-btn" onclick="dlChart('cat-card','category_${activePeriod}.png')">⬇ PNG</button>
+      </div>
+      ${sortedCats.length?sortedCats.map(([cat,val])=>`
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+            <span style="font-size:12px;font-weight:700;color:var(--txt)">${catIcon(cat,'expense')} ${cat}</span>
+            <span style="font-size:11px;font-family:var(--font-mono);color:var(--txt-m)">${rpFmt(val)} · ${Math.round(val/catTotal*100)}%</span>
+          </div>
+          <div class="budget-bar-bg"><div class="budget-bar-fill" style="width:${Math.round(val/catTotal*100)}%;background:var(--gold)"></div></div>
+        </div>`).join(''):`<div style="text-align:center;color:var(--txt-m);padding:24px 0">${t('noData')}</div>`}
+    </div>
+    ${footer()}`;
+
+  buildBarChartPeriod('bar-chart',txs,activePeriod);
+  buildPieChartCanvas('pie-canvas','pie-legend',txs);
+  buildLineChart('line-chart',walletTxs);
+  buildHeatmap('heatmap-container',walletTxs);
+}
+
+function buildBarChartPeriod(id,txs,period){
+  const el=document.getElementById(id); if(!el) return;
+  const lang=getLang();
+  let bars=[];
+  const mn=lang==='id'?['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const dn=lang==='id'?['Min','Sen','Sel','Rab','Kam','Jum','Sab']:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const fi=(type,pred)=>txs.filter(tx=>tx.type===type&&pred(tx)).reduce((s,tx)=>s+tx.amount,0);
+  if(period==='today'){
+    for(let h=0;h<24;h+=4){
+      const inc=fi('income',tx=>new Date(tx.date).getHours()>=h&&new Date(tx.date).getHours()<h+4);
+      const exp=fi('expense',tx=>new Date(tx.date).getHours()>=h&&new Date(tx.date).getHours()<h+4);
+      bars.push({label:h+':00',inc,exp});
+    }
+  }else if(period==='week'){
+    for(let d=0;d<7;d++) bars.push({label:dn[d],inc:fi('income',tx=>new Date(tx.date).getDay()===d),exp:fi('expense',tx=>new Date(tx.date).getDay()===d)});
+  }else if(period==='month'){
+    for(let w=1;w<=5;w++) bars.push({label:'W'+w,inc:fi('income',tx=>Math.ceil(new Date(tx.date).getDate()/7)===w),exp:fi('expense',tx=>Math.ceil(new Date(tx.date).getDate()/7)===w)});
+  }else if(period==='year'){
+    for(let m=0;m<12;m++) bars.push({label:mn[m],inc:fi('income',tx=>new Date(tx.date).getMonth()===m),exp:fi('expense',tx=>new Date(tx.date).getMonth()===m)});
+  }else{
+    const now=new Date();
+    for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const m=d.getMonth(),y=d.getFullYear();bars.push({label:mn[m],inc:fi('income',tx=>{const td=new Date(tx.date);return td.getMonth()===m&&td.getFullYear()===y;}),exp:fi('expense',tx=>{const td=new Date(tx.date);return td.getMonth()===m&&td.getFullYear()===y;})});}
+  }
+  const maxV=Math.max(...bars.map(b=>Math.max(b.inc,b.exp)),1);
+  el.innerHTML=bars.map(b=>`<div class="bar-group"><div class="bar-wrap"><div class="bar income" style="height:${Math.max(2,(b.inc/maxV)*100)}px" title="${rpFmt(b.inc)}"></div><div class="bar expense" style="height:${Math.max(2,(b.exp/maxV)*100)}px" title="${rpFmt(b.exp)}"></div></div><span class="bar-lbl">${b.label}</span></div>`).join('');
+}
+
+function buildPieChartCanvas(canvasId,legendId,txs){
+  const canvas=document.getElementById(canvasId); if(!canvas) return;
+  const cats={};
+  txs.filter(t=>t.type==='expense'&&t.category!=='Transfer').forEach(t=>{cats[t.category]=(cats[t.category]||0)+t.amount;});
+  const total=Object.values(cats).reduce((s,v)=>s+v,0)||0;
+  const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2,R=W*0.42,rIn=W*0.2;
+  ctx.clearRect(0,0,W,H);
+  if(!entries.length||!total){
+    ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);
+    ctx.fillStyle=getTheme()==='light'?'#e8e2db':'#2a2a2a';ctx.fill();
+  }else{
+    let angle=-Math.PI/2;
+    entries.forEach(([,val],i)=>{
+      const slice=(val/total)*Math.PI*2;
+      ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,R,angle,angle+slice);ctx.closePath();
+      ctx.fillStyle=PIE_COLORS[i%PIE_COLORS.length];ctx.fill();
+      ctx.strokeStyle=getTheme()==='light'?'#f0ebe4':'#1a1a1a';ctx.lineWidth=1.5;ctx.stroke();
+      angle+=slice;
+    });
+    ctx.beginPath();ctx.arc(cx,cy,rIn,0,Math.PI*2);
+    ctx.fillStyle=getTheme()==='light'?'#ffffff':'#252525';ctx.fill();
+  }
+  const legend=document.getElementById(legendId); if(!legend) return;
+  legend.innerHTML=entries.length?entries.map(([cat,val],i)=>`<div class="pie-leg-item"><div class="legend-dot" style="background:${PIE_COLORS[i%PIE_COLORS.length]}"></div><span>${cat}</span><span class="pie-leg-pct">${total?Math.round(val/total*100):0}%</span></div>`).join(''):`<div style="color:var(--txt-m);font-size:12px">${t('noData')}</div>`;
+}
+
+function dlChart(elementId,filename){
+  const el=document.getElementById(elementId);if(!el){toast('❌','error');return;}
+  _loadHtml2Canvas(()=>{
+    html2canvas(el,{backgroundColor:getTheme()==='light'?'#ffffff':'#1e1e1e',scale:2,useCORS:true,logging:false}).then(canvas=>{
+      const out=document.createElement('canvas');
+      out.width=canvas.width+80;out.height=canvas.height+80;
+      const ctx=out.getContext('2d');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,out.width,out.height);
+      ctx.drawImage(canvas,40,40);
+      ctx.fillStyle='rgba(0,0,0,.25)';ctx.font='14px monospace';
+      ctx.fillText('MoneyTracker v2.0 · @dafiqelhaq',48,out.height-18);
+      const a=document.createElement('a');a.href=out.toDataURL('image/png',1.0);a.download=filename;a.click();
+      toast('✅ PNG downloaded!','success');
+    }).catch(e=>toast('❌ '+e.message,'error'));
+  });
+}
+
+document.addEventListener('DOMContentLoaded',renderPage);
+</script>
+</body>
+</html>

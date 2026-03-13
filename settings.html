@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Settings — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div><div id="page-content"></div><div id="mob-nav-mount"></div></div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('settings');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('settings_title');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('settings');
+
+function renderPage(){
+  const lang=getLang(); const user=getActiveUser(); const users=getUsers(); const u=users.find(x=>x.username===user);
+  const settings=getSettings(); const theme=getTheme(); const isFormal=u?.userType==='formal';
+  document.getElementById('page-content').innerHTML=`
+    <!-- PROFILE -->
+    <div class="card au">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${lang==='id'?'Profil':'Profile'}</div>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+        <div class="user-avatar" style="width:56px;height:56px;font-size:22px;cursor:pointer" onclick="changePhoto()" id="main-avatar">
+          ${u?.photo?`<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:u?.avatar||user[0].toUpperCase()}
+        </div>
+        <div>
+          <div style="font-size:16px;font-weight:900;color:var(--txt)">${user}</div>
+          <div style="font-size:11px;color:var(--gold);font-weight:700">${isFormal?(lang==='id'?'🏢 Formal / Lembaga':'🏢 Formal / Organization'):'👤 Personal'}</div>
+          <button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="changeUsername()">${t('changeUsername')}</button>
+        </div>
+      </div>
+      ${isFormal?`
+        <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">${lang==='id'?'Info Lembaga':'Organization Info'}</div>
+        <div class="field-group"><label class="field-label">${t('orgName')}</label><input class="field-input" id="s-orgname" value="${u?.orgName||''}" onchange="saveOrgInfo()"></div>
+        <div class="field-group"><label class="field-label">${t('orgEmail')}</label><input class="field-input" id="s-orgemail" type="email" value="${u?.orgEmail||''}" onchange="saveOrgInfo()"></div>
+        <div class="field-group"><label class="field-label">${t('orgAddress')}</label><input class="field-input" id="s-orgaddress" value="${u?.orgAddress||''}" onchange="saveOrgInfo()"></div>
+        <div class="field-group"><label class="field-label">${t('orgContact')}</label><input class="field-input" id="s-orgcontact" value="${u?.orgContact||''}" onchange="saveOrgInfo()"></div>
+      `:''}
+    </div>
+    <!-- APPEARANCE -->
+    <div class="card au2">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${lang==='id'?'Tampilan':'Appearance'}</div>
+      <div class="toggle-wrap" style="justify-content:space-between;padding:4px 0">
+        <div><div style="font-size:13px;font-weight:800;color:var(--txt)">${lang==='id'?'Mode Gelap':'Dark Mode'}</div><div style="font-size:11px;color:var(--txt-m)">${lang==='id'?'Atau mode terang':'Or light mode'}</div></div>
+        <button class="toggle ${theme==='dark'?'on':''}" onclick="toggleTheme();renderPage()"><div class="toggle-knob"></div></button>
+      </div>
+    </div>
+    <!-- LANGUAGE -->
+    <div class="card au3">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${t('language')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ${lang==='id'?'btn-gold':'btn-ghost'}" onclick="setLang('id')">🇮🇩 Bahasa Indonesia</button>
+        <button class="btn ${lang==='en'?'btn-gold':'btn-ghost'}" onclick="setLang('en')">🇬🇧 English</button>
+      </div>
+    </div>
+    <!-- SECURITY -->
+    <div class="card au4">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${lang==='id'?'Keamanan':'Security'}</div>
+      <div class="toggle-wrap" style="justify-content:space-between;padding:4px 0">
+        <div><div style="font-size:13px;font-weight:800;color:var(--txt)">${t('pinEnable')}</div><div style="font-size:11px;color:var(--txt-m)">${lang==='id'?'Proteksi dengan PIN 4 digit':'Protect with 4-digit PIN'}</div></div>
+        <button class="toggle ${isPINEnabled()?'on':''}" onclick="togglePIN()"><div class="toggle-knob"></div></button>
+      </div>
+      ${isPINEnabled()?`<button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="showPINLock('set',()=>{toast('✅ PIN changed!','success');renderPage();})">${t('pinChange')}</button>`:''}
+    </div>
+    <!-- DATA -->
+    <div class="card au">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${lang==='id'?'Data':'Data'}</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn btn-ghost" onclick="exportAccountJSON()">⬇ ${t('exportAccount')}</button>
+        <button class="btn btn-ghost" onclick="document.getElementById('import-file').click()">⬆ ${t('importAccount')}</button>
+        <input type="file" id="import-file" accept=".json" style="display:none" onchange="importAccountJSON(this.files[0])">
+        <button class="btn btn-ghost" onclick="autoBackup()">💾 ${t('backupAuto')}</button>
+        <div style="font-size:10px;color:var(--txt-m)">${t('lastBackup')}: ${localStorage.getItem('mt_last_backup')?new Date(parseInt(localStorage.getItem('mt_last_backup'))).toLocaleDateString():lang==='id'?'Belum pernah':'Never'}</div>
+      </div>
+    </div>
+    <!-- ACCOUNT -->
+    <div class="card au">
+      <div style="font-size:11px;font-weight:800;color:var(--txt-m);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px">${lang==='id'?'Akun':'Account'}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" onclick="location.href='index.html'">${t('switchUser')}</button>
+        <button class="btn btn-red" onclick="deleteUser()">${t('deleteUser')}</button>
+      </div>
+    </div>
+    <!-- ABOUT -->
+    <div class="card" style="text-align:center;padding:20px">
+      <div style="font-family:var(--font-display);font-size:20px;letter-spacing:3px;margin-bottom:4px">
+        <span style="color:var(--gold)">MONEY</span><span style="color:var(--txt)"> TRACKER</span>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:11px;color:var(--txt-m);margin-bottom:14px">v2.0.2 · by @dafiqelhaq</div>
+      <a href="about.html" class="btn btn-ghost" style="margin:0 auto">${lang==='id'?'ℹ️ Tentang Aplikasi':'ℹ️ About App'}</a>
+    </div>
+    ${footer()}`;
+}
+
+function togglePIN(){
+  if(isPINEnabled()){ saveSetting('pinEnabled',false); toast('🔓 PIN disabled','info'); renderPage(); }
+  else showPINLock('set',()=>{ renderPage(); },()=>{ renderPage(); });
+}
+function changePhoto(){
+  const input=document.createElement('input'); input.type='file'; input.accept='image/*';
+  input.onchange=e=>{
+    const file=e.target.files[0]; if(!file) return;
+    const r=new FileReader(); r.onload=ev=>{
+      const users=getUsers(); const u=users.find(x=>x.username===getActiveUser());
+      if(u){ u.photo=ev.target.result; saveUsers(users); renderPage(); toast('✅ Photo updated!','success'); }
+    }; r.readAsDataURL(file);
+  }; input.click();
+}
+function changeUsername(){
+  const lang=getLang(); const newName=prompt(lang==='id'?'Username baru:':'New username:');
+  if(!newName||!newName.trim()) return;
+  const users=getUsers(); const u=users.find(x=>x.username===getActiveUser());
+  if(users.find(x=>x.username===newName.trim())){ toast(lang==='id'?'Nama sudah ada!':'Name taken!','error'); return; }
+  if(u){ u.username=newName.trim(); u.avatar=newName[0].toUpperCase(); saveUsers(users); setActiveUser(newName.trim()); toast('✅ Updated!','success'); renderPage(); }
+}
+function saveOrgInfo(){
+  const users=getUsers(); const u=users.find(x=>x.username===getActiveUser());
+  if(u){
+    u.orgName=document.getElementById('s-orgname')?.value||u.orgName;
+    u.orgEmail=document.getElementById('s-orgemail')?.value||u.orgEmail;
+    u.orgAddress=document.getElementById('s-orgaddress')?.value||u.orgAddress;
+    u.orgContact=document.getElementById('s-orgcontact')?.value||u.orgContact;
+    saveUsers(users); toast('✅ Saved!','success');
+  }
+}
+function deleteUser(){
+  const lang=getLang();
+  const msg=lang==='id'
+    ?'Hapus user ini? Semua data (transaksi, wallet, budget, dll) akan hilang permanen!'
+    :'Delete this user? All data (transactions, wallets, budgets, etc.) will be permanently deleted!';
+  if(!confirm(msg)) return;
+  const username=getActiveUser();
+  // Wipe ALL data keys for this user
+  const dataKeys=['tx','wallets','budgets','debts','recurring','cats','settings','pin','journals','notes'];
+  dataKeys.forEach(k=>{
+    localStorage.removeItem(`mt_${username}_${k}`);
+  });
+  // Also scan for any extra keys with this user prefix
+  const allKeys=Object.keys(localStorage);
+  allKeys.forEach(k=>{
+    if(k.startsWith(`mt_${username}_`)) localStorage.removeItem(k);
+  });
+  // Remove from users list
+  const users=getUsers().filter(u=>u.username!==username);
+  saveUsers(users);
+  localStorage.removeItem('mt_active');
+  sessionStorage.removeItem('mt_pin_ok');
+  location.href='index.html';
+}
+document.addEventListener('DOMContentLoaded',renderPage);
+</script></body></html>

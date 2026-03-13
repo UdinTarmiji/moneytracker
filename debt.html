@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Debt — MoneyTracker</title><link rel="stylesheet" href="style.css"><script src="core.js"></script></head>
+<body>
+<div class="app-layout"><div id="sidebar-mount"></div><div class="main-content"><div id="topbar-mount"></div><div id="page-content"></div><div id="mob-nav-mount"></div></div></div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('debt');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('debt',true,'dashboard.html');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+let dTab='all';
+function renderPage(){
+  const lang=getLang(); const debts=getDebts();
+  const iOwe=debts.filter(d=>!d.paid&&d.direction==='iOwe');
+  const theyOwe=debts.filter(d=>!d.paid&&d.direction==='theyOwe');
+  const iOweTotal=iOwe.reduce((s,d)=>s+d.amount,0);
+  const theyOweTotal=theyOwe.reduce((s,d)=>s+d.amount,0);
+  const filtered=dTab==='all'?debts.filter(d=>!d.paid):dTab==='iOwe'?iOwe:theyOwe;
+  document.getElementById('page-content').innerHTML=`
+    <div class="two-col au"><div class="stat-card"><div class="stat-label">${t('iOwe')}</div><div class="stat-val red" style="font-size:14px">${rpFmt(iOweTotal)}</div></div>
+    <div class="stat-card"><div class="stat-label">${t('theyOwe')}</div><div class="stat-val green" style="font-size:14px">${rpFmt(theyOweTotal)}</div></div></div>
+    <button class="btn btn-gold btn-sm" onclick="showAddDebt()" style="margin-bottom:14px">＋ ${lang==='id'?'Tambah':'Add'}</button>
+    <div class="tabs"><button class="tab-btn${dTab==='all'?' active':''}" onclick="dTab='all';renderPage()">${lang==='id'?'Semua':'All'}</button>
+      <button class="tab-btn${dTab==='iOwe'?' active':''}" onclick="dTab='iOwe';renderPage()">${t('iOwe')}</button>
+      <button class="tab-btn${dTab==='theyOwe'?' active':''}" onclick="dTab='theyOwe';renderPage()">${t('theyOwe')}</button></div>
+    <div id="debt-list"></div>${footer()}`;
+  document.getElementById('debt-list').innerHTML=filtered.length?filtered.map((d,i)=>`
+    <div class="debt-item">
+      <div class="debt-avatar" style="background:${d.direction==='iOwe'?'var(--red)':'var(--green)'}">${d.name[0].toUpperCase()}</div>
+      <div style="flex:1"><div class="debt-name">${d.name}</div><div class="debt-note">${d.note||''} ${d.date?'· '+fmtDate(d.date):''}</div></div>
+      <div>
+        <div class="debt-amount ${d.direction}">${d.direction==='iOwe'?'− ':'+ '}${rpFmt(d.amount)}</div>
+        <div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end">
+          <button class="btn btn-green btn-sm" style="padding:4px 8px;font-size:10px" onclick="markPaid(${i})">✅</button>
+          <button class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:10px" onclick="shareTxAsImage({title:debts[${i}].name,amount:debts[${i}].amount,type:debts[${i}].direction==='iOwe'?'expense':'income',category:'Debt',date:debts[${i}].date||new Date().toISOString()})">🖼</button>
+        </div>
+      </div>
+    </div>`).join(''):`<div class="card" style="text-align:center;padding:20px;color:var(--txt-m)">${t('noData')}</div>`;
+}
+function markPaid(i){ const d=getDebts(); d[i].paid=true; saveDebts(d); renderPage(); toast('✅ Marked paid!','success'); }
+function showAddDebt(){
+  const lang=getLang();
+  showModal(`<div style="font-size:16px;font-weight:900;color:var(--txt);margin-bottom:16px">💸 ${lang==='id'?'Tambah Hutang/Piutang':'Add Debt'}</div>
+    <div class="type-row" style="margin-bottom:14px">
+      <button class="type-btn expense sel" id="d-iowe" onclick="this.classList.add('sel');document.getElementById('d-theyowe').classList.remove('sel');window._ddir='iOwe'">${t('iOwe')}</button>
+      <button class="type-btn income" id="d-theyowe" onclick="this.classList.add('sel');document.getElementById('d-iowe').classList.remove('sel');window._ddir='theyOwe'">${t('theyOwe')}</button>
+    </div>
+    <div class="field-group"><label class="field-label">${t('debtName')}</label><input class="field-input" id="d-name" type="text"></div>
+    <div class="field-group"><label class="field-label">${t('debtAmt')}</label><input class="field-input" id="d-amt" type="tel" oninput="rpInput(this)" inputmode="numeric"></div>
+    <div class="field-group"><label class="field-label">${t('debtNote')}</label><input class="field-input" id="d-note" type="text"></div>
+    <div class="field-group"><label class="field-label">${t('date')}</label><input class="field-input" id="d-date" type="date" value="${new Date().toISOString().split('T')[0]}"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-gold" style="flex:1" onclick="saveDebt()">✅ ${lang==='id'?'Simpan':'Save'}</button>
+      <button class="btn btn-ghost" onclick="closeModal()">${t('cancel')}</button>
+    </div>`);
+  window._ddir='iOwe';
+  window.saveDebt=()=>{
+    const name=document.getElementById('d-name').value.trim();
+    const amount=rpParse(document.getElementById('d-amt').value);
+    const note=document.getElementById('d-note').value.trim();
+    const date=document.getElementById('d-date').value;
+    if(!name||!amount){ toast(t('titleReq'),'error'); return; }
+    const d=getDebts(); d.push({id:Date.now(),name,amount,note,date,direction:window._ddir,paid:false});
+    saveDebts(d); closeModal(); toast('✅ Saved!','success'); renderPage();
+  };
+}
+document.addEventListener('DOMContentLoaded',renderPage);
+</script></body></html>

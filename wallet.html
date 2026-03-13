@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Wallet — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.wallet-big{border-radius:var(--radius);padding:20px;margin-bottom:10px;position:relative;overflow:hidden;cursor:pointer;transition:transform .2s}
+.wallet-big:hover{transform:translateY(-2px)}
+.wallet-big::after{content:'';position:absolute;top:-20px;right:-20px;width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,.1)}
+.transfer-form{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:14px;display:none}
+.transfer-form.show{display:block;animation:fadeUp .3s ease}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div id="page-content"></div>
+    <div id="mob-nav-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('wallet');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('wallet',true,'dashboard.html');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('dashboard');
+
+function renderPage(){
+  const lang=getLang(); const wallets=getWallets();
+  document.getElementById('page-content').innerHTML=`
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <button class="btn btn-gold btn-sm" onclick="showAddWallet()">＋ ${t('addWallet')}</button>
+      <button class="btn btn-ghost btn-sm" onclick="toggleTransfer()">🔄 ${t('transfer')}</button>
+    </div>
+    <div class="transfer-form" id="transfer-form">
+      <div style="font-size:14px;font-weight:900;color:var(--txt);margin-bottom:14px">🔄 ${t('transfer')}</div>
+      <div class="field-group"><label class="field-label">${t('fromWallet')}</label>
+        <select class="field-input" id="tf-from">${wallets.map(w=>`<option value="${w.id}">${w.icon} ${w.name} — ${rpFmt(getWalletBalance(w.id))}</option>`).join('')}</select></div>
+      <div class="field-group"><label class="field-label">${t('toWallet')}</label>
+        <select class="field-input" id="tf-to">${wallets.map(w=>`<option value="${w.id}">${w.icon} ${w.name}</option>`).join('')}</select></div>
+      <div class="field-group"><label class="field-label">${t('transferAmt')}</label>
+        <input class="field-input" id="tf-amt" type="tel" oninput="rpInput(this)" inputmode="numeric" placeholder="0"></div>
+      <div class="field-group"><label class="field-label">${lang==='id'?'Catatan':'Note'}</label>
+        <input class="field-input" id="tf-note" type="text" placeholder="${lang==='id'?'opsional':'optional'}"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-gold" style="flex:1" onclick="doTransfer()">✅ ${t('transfer')}</button>
+        <button class="btn btn-ghost" onclick="toggleTransfer()">${t('cancel')}</button>
+      </div>
+    </div>
+    <div id="wallets-list"></div>
+    ${footer()}`;
+  renderWalletList();
+}
+
+function renderWalletList(){
+  const wallets=getWallets();
+  const lang=getLang();
+  document.getElementById('wallets-list').innerHTML=wallets.map((w,i)=>`
+    <div class="wallet-big" style="background:${w.gradient||w.color}">
+      <div style="margin-bottom:12px">
+        <div style="font-size:24px;margin-bottom:6px">${w.icon}</div>
+        <div style="font-size:12px;font-weight:800;color:rgba(255,255,255,.75);letter-spacing:.3px">${w.name}</div>
+        <div style="font-family:var(--font-display);font-size:26px;color:#fff;margin-top:4px">${rpFmt(getWalletBalance(w.id))}</div>
+        <div style="margin-top:4px;font-size:10px;color:rgba(255,255,255,.5)">${w.type||'wallet'}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <a href="input.html?wallet=${w.id}&type=income" class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;border:none;font-size:12px;padding:9px 18px" onclick="event.stopPropagation()">＋ In</a>
+        <a href="input.html?wallet=${w.id}&type=expense" class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff;border:none;font-size:12px;padding:9px 18px" onclick="event.stopPropagation()">− Out</a>
+        ${i>0?`<button class="btn btn-sm" style="background:rgba(224,112,112,.5);color:#fff;border:2px solid rgba(255,255,255,.3);font-size:12px;padding:9px 18px;margin-left:auto" onclick="event.stopPropagation();deleteWallet('${w.id}')">🗑 ${lang==='id'?'Hapus':'Delete'}</button>`:''}
+      </div>
+    </div>`).join('');
+}
+
+function toggleTransfer(){ document.getElementById('transfer-form').classList.toggle('show'); }
+
+function doTransfer(){
+  const from=document.getElementById('tf-from').value;
+  const to=document.getElementById('tf-to').value;
+  const amt=rpParse(document.getElementById('tf-amt').value);
+  const note=document.getElementById('tf-note').value.trim();
+  if(from===to){ toast(getLang()==='id'?'Dompet asal dan tujuan sama!':'Same wallet!','error'); return; }
+  if(!amt){ toast(t('amountReq'),'error'); return; }
+  const fromBal=getWalletBalance(from);
+  if(amt>fromBal){ toast(getLang()==='id'?'Saldo tidak cukup!':'Insufficient balance!','error'); return; }
+  doWalletTransfer(from, to, amt, note);
+  toast(`✅ ${t('transfer')} ${rpFmt(amt)} berhasil!`,'success');
+  document.getElementById('tf-amt').value='';
+  document.getElementById('tf-note').value='';
+  toggleTransfer();
+  renderWalletList();
+}
+
+function showAddWallet(){
+  const colors=WALLET_GRADIENTS;
+  const lang=getLang();
+  showModal(`
+    <div style="font-size:16px;font-weight:900;color:var(--txt);margin-bottom:16px">＋ ${t('addWallet')}</div>
+    <div class="field-group"><label class="field-label">${t('walletName')}</label><input class="field-input" id="aw-name" type="text" placeholder="${lang==='id'?'cth. OVO':'e.g. OVO'}"></div>
+    <div class="field-group"><label class="field-label">${lang==='id'?'Ikon':'Icon'}</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${['💳','💵','🏦','📱','💰','🪙','💼','🏧','🎰','💎'].map((ic,i)=>`<div class="tag${i===0?' sel':''}" onclick="selAWIcon(this,'${ic}')" style="font-size:18px">${ic}</div>`).join('')}
+      </div>
+      <input type="hidden" id="aw-icon" value="💳">
+    </div>
+    <div class="field-group"><label class="field-label">${lang==='id'?'Warna':'Color'}</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${WALLET_GRADIENTS.map((g,i)=>`<div onclick="selAWColor(this,'${g}')" style="width:32px;height:32px;border-radius:8px;background:${g};cursor:pointer;border:${i===0?'3px solid #fff':'3px solid transparent'}" data-grad="${g}"></div>`).join('')}
+      </div>
+      <input type="hidden" id="aw-color" value="${WALLET_GRADIENTS[0]}">
+    </div>
+    <div class="field-group"><label class="field-label">${t('walletType')}</label>
+      <select class="field-input" id="aw-type">
+        <option value="cash">💵 Cash</option>
+        <option value="bank">🏦 Bank</option>
+        <option value="ewallet">📱 E-Wallet</option>
+        <option value="credit">💳 Credit Card</option>
+        <option value="savings">🏧 Savings</option>
+        <option value="investment">📈 Investment</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-gold" style="flex:1" onclick="doAddWallet()">${t('create')}</button>
+      <button class="btn btn-ghost" onclick="closeModal()">${t('cancel')}</button>
+    </div>`);
+  window.selAWIcon=(el,ic)=>{
+    document.querySelectorAll('#_modal .tag').forEach(t=>t.classList.remove('sel'));
+    el.classList.add('sel');
+    document.getElementById('aw-icon').value=ic;
+  };
+  window.selAWColor=(el,g)=>{
+    document.querySelectorAll('#_modal [data-grad]').forEach(d=>d.style.border='3px solid transparent');
+    el.style.border='3px solid #fff';
+    document.getElementById('aw-color').value=g;
+  };
+  window.doAddWallet=()=>{
+    const name=document.getElementById('aw-name').value.trim();
+    if(!name){ toast(getLang()==='id'?'Masukkan nama dompet!':'Enter wallet name!','error'); return; }
+    const wallets=getWallets();
+    const icon=document.getElementById('aw-icon').value;
+    const gradient=document.getElementById('aw-color').value;
+    const type=document.getElementById('aw-type').value;
+    wallets.push({ id:'w_'+Date.now(), name, icon, gradient, color:WALLET_COLORS[wallets.length%WALLET_COLORS.length], type });
+    saveWallets(wallets);
+    closeModal();
+    toast(`✅ ${name} added!`,'success');
+    renderPage();
+  };
+}
+
+function deleteWallet(id){
+  if(!confirm(getLang()==='id'?'Hapus dompet ini? Transaksinya tetap ada.':'Delete this wallet? Transactions remain.')) return;
+  const wallets=getWallets().filter(w=>w.id!==id);
+  saveWallets(wallets);
+  renderPage();
+}
+
+document.addEventListener('DOMContentLoaded', renderPage);
+</script>
+</body>
+</html>

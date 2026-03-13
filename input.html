@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Input — MoneyTracker</title>
+<link rel="stylesheet" href="style.css"><script src="core.js"></script>
+<style>
+.type-row{display:flex;gap:8px;margin-bottom:14px}
+.type-btn{flex:1;padding:12px;border-radius:12px;border:2px solid var(--border);background:var(--bg2);font-size:14px;font-weight:800;font-family:var(--font-body);cursor:pointer;transition:all .18s;color:var(--txt-m)}
+.type-btn.expense.sel{border-color:var(--red);background:rgba(224,112,112,.1);color:var(--red)}
+.type-btn.income.sel{border-color:var(--green);background:rgba(95,186,125,.1);color:var(--green)}
+.autocat-hint{font-size:10px;color:var(--gold);font-weight:700;margin-top:4px;min-height:14px;display:flex;align-items:center;gap:5px;transition:opacity .2s}
+.amt-display{font-family:var(--font-display);font-size:28px;color:var(--txt);text-align:center;padding:12px;letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+  <div class="main-content">
+    <div id="topbar-mount"></div>
+    <div class="card au">
+      <div class="type-row">
+        <button class="type-btn expense sel" id="btn-exp" onclick="selType('expense')">⬇ <span id="lbl-exp"></span></button>
+        <button class="type-btn income" id="btn-inc" onclick="selType('income')">⬆ <span id="lbl-inc"></span></button>
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-title"></label>
+        <input class="field-input" id="f-title" type="text" onblur="doAutocat(this.value)" oninput="clearAutocatHint()">
+        <div class="autocat-hint" id="autocat-hint"></div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-amount"></label>
+        <input class="field-input" id="f-amount" type="tel" oninput="rpInput(this)" placeholder="0" inputmode="numeric">
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-wallet"></label>
+        <select class="field-input" id="f-wallet"></select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-cat"></label>
+        <div class="tags-wrap" id="cat-tags"></div>
+        <input class="field-input" id="f-other-cat" type="text" style="display:none;margin-top:6px" placeholder="Custom category name">
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-date"></label>
+        <input class="field-input" id="f-date" type="date">
+      </div>
+      <div class="field-group">
+        <label class="field-label" id="lbl-note"></label>
+        <input class="field-input" id="f-note" type="text">
+      </div>
+      <button class="btn btn-gold btn-full" id="btn-submit" onclick="submitTx()"></button>
+    </div>
+    <div id="mob-nav-mount"></div>
+    <div id="footer-mount"></div>
+  </div>
+</div>
+<script>
+requireUser();
+document.getElementById('sidebar-mount').innerHTML=buildSidebar('input');
+document.getElementById('topbar-mount').innerHTML=buildTopbar('input');
+document.getElementById('mob-nav-mount').innerHTML=buildMobileNav('input');
+document.getElementById('footer-mount').innerHTML=footer();
+
+let selType_='expense';
+
+function selType(type){
+  selType_=type;
+  document.getElementById('btn-exp').classList.toggle('sel',type==='expense');
+  document.getElementById('btn-inc').classList.toggle('sel',type==='income');
+}
+
+function renderCats(){
+  const cats=getCats();
+  const wrap=document.getElementById('cat-tags');
+  wrap.innerHTML=cats.map((c,i)=>`
+    <div class="tag${i===0?' sel':''}" onclick="selCat(this,'${c}')">${catIcon(c,'expense')} ${c}</div>`).join('')
+    +`<div class="tag" onclick="addCustomCat()">＋</div>`;
+  document.getElementById('f-other-cat').style.display='none';
+}
+function selCat(el, cat){
+  document.querySelectorAll('#cat-tags .tag').forEach(t=>t.classList.remove('sel'));
+  el.classList.add('sel');
+  if(cat==='custom_other') document.getElementById('f-other-cat').style.display='block';
+  else document.getElementById('f-other-cat').style.display='none';
+}
+function addCustomCat(){
+  const name=prompt(getLang()==='id'?'Nama kategori baru:':'New category name:');
+  if(name&&name.trim()){ addCatGlobal(name.trim()); renderCats(); }
+}
+
+async function doAutocat(title){
+  if(!title||title.length<2) return;
+  const hint=document.getElementById('autocat-hint');
+  const cat=autoCategorize(title);
+  if(cat==='Other'){hint.innerHTML='';return;}
+  // highlight matching tag
+  document.querySelectorAll('#cat-tags .tag').forEach(tag=>{
+    if(tag.textContent.includes(cat)){ tag.click(); }
+  });
+  hint.innerHTML=`⚡ ${cat}`;
+  setTimeout(()=>hint.innerHTML='',2000);
+}
+function clearAutocatHint(){ document.getElementById('autocat-hint').innerHTML=''; }
+
+function submitTx(){
+  const title=document.getElementById('f-title').value.trim();
+  const amtRaw=document.getElementById('f-amount').value;
+  const amount=rpParse(amtRaw);
+  const otherCat=document.getElementById('f-other-cat').value.trim();
+  const selTag=document.querySelector('#cat-tags .tag.sel');
+  const category=otherCat||(selTag?selTag.textContent.trim().replace(/^[\S\s]{2}/,''):DEFAULT_CATS[0]);
+  const walletId=document.getElementById('f-wallet').value;
+  const dateVal=document.getElementById('f-date').value;
+  const note=document.getElementById('f-note').value.trim();
+  if(!title){ toast(t('titleReq'),'error'); return; }
+  if(!amount){ toast(t('amountReq'),'error'); return; }
+  addTx({ title, amount, category: category.replace(/^[^\w]+/,'').trim()||'Other', type:selType_, walletId, note, date:dateVal?new Date(dateVal).toISOString():new Date().toISOString() });
+  toast('✅ '+t('saved'),'success');
+  // reset form
+  document.getElementById('f-title').value='';
+  document.getElementById('f-amount').value='';
+  document.getElementById('f-note').value='';
+  document.getElementById('f-date').value=new Date().toISOString().split('T')[0];
+  renderCats();
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const lang=getLang();
+  document.getElementById('lbl-exp').textContent=t('expense');
+  document.getElementById('lbl-inc').textContent=t('income');
+  document.getElementById('lbl-title').textContent=t('title');
+  document.getElementById('lbl-amount').textContent=t('amount');
+  document.getElementById('lbl-wallet').textContent=t('wallet');
+  document.getElementById('lbl-cat').textContent=t('category');
+  document.getElementById('lbl-date').textContent=t('date');
+  document.getElementById('lbl-note').textContent=lang==='id'?'Catatan (opsional)':'Note (optional)';
+  document.getElementById('btn-submit').textContent=t('submit');
+  document.getElementById('f-title').placeholder=lang==='id'?'cth. Belanja groceries':'e.g. Grocery shopping';
+  document.getElementById('f-note').placeholder=lang==='id'?'opsional...':'optional...';
+  document.getElementById('f-date').value=new Date().toISOString().split('T')[0];
+  // wallets
+  const wallets=getWallets();
+  document.getElementById('f-wallet').innerHTML=wallets.map(w=>`<option value="${w.id}">${w.icon} ${w.name}</option>`).join('');
+  renderCats();
+  // check URL param for pre-filled wallet
+  const params=new URLSearchParams(location.search);
+  if(params.get('wallet')){ document.getElementById('f-wallet').value=params.get('wallet'); }
+  if(params.get('type')){ selType(params.get('type')); }
+});
+</script>
+</body>
+</html>
